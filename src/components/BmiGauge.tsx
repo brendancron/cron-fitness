@@ -30,10 +30,12 @@ export function BmiGauge({ bmi }: { bmi: number }) {
 
   return (
     <div className="bmi">
-      <div className="bmi-head">
-        <span className="bmi-value">{bmi.toFixed(1)}</span>
-        <span className="bmi-band">{band.label}</span>
-
+      {/*
+        The title lives here rather than in the card so the caveat can sit
+        beside it and still travel with the gauge wherever it is placed.
+      */}
+      <div className="bmi-title">
+        <h3>Body mass index</h3>
         <span className="bmi-info">
           <button
             type="button"
@@ -58,6 +60,11 @@ export function BmiGauge({ bmi }: { bmi: number }) {
             talk to a clinician before acting on it.
           </span>
         </span>
+      </div>
+
+      <div className="bmi-head">
+        <span className="bmi-value">{bmi.toFixed(1)}</span>
+        <span className="bmi-band">{band.label}</span>
       </div>
 
       <div

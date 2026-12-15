@@ -1434,6 +1434,7 @@ td.row-meta {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
+  margin-top: 0.4rem;
 }
 
 .bmi-value {
@@ -1521,6 +1522,17 @@ td.row-meta {
   focus and tap all open it — hover alone would hide a health note from every
   phone and every keyboard.
 */
+.bmi-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.bmi-title h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
 .bmi-info {
   position: relative;
   display: inline-flex;
@@ -1552,7 +1564,7 @@ td.row-meta {
 .bmi-caveat {
   position: absolute;
   bottom: calc(100% + 0.5rem);
-  left: 50%;
+  left: -0.5rem;
   z-index: 20;
   width: min(24rem, 70vw);
   padding: 0.7rem 0.8rem;
@@ -1566,7 +1578,7 @@ td.row-meta {
   box-shadow: var(--shadow);
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, 0.25rem);
+  transform: translateY(0.25rem);
   transition:
     opacity 120ms ease,
     transform 120ms ease;
@@ -1577,21 +1589,7 @@ td.row-meta {
 .bmi-caveat.is-open {
   opacity: 1;
   pointer-events: auto;
-  transform: translate(-50%, 0);
-}
-
-/* Near the left edge the balloon would overflow the card, so it hugs instead. */
-@media (max-width: 36rem) {
-  .bmi-caveat {
-    left: 0;
-    transform: translate(0, 0.25rem);
-  }
-
-  .bmi-info:hover .bmi-caveat,
-  .bmi-info:focus-within .bmi-caveat,
-  .bmi-caveat.is-open {
-    transform: translate(0, 0);
-  }
+  transform: translateY(0);
 }
 
 /* A division inside a card: a related reading, not a separate subject. */

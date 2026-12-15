@@ -99,9 +99,12 @@ export function WeightCard({ weights, units, heightCm, onLogWeight, chartDays = 
 
           {/* BMI belongs with weight: it is that reading plus a height. */}
           <div className="card-section">
-            <h3>Body mass index</h3>
             {bmi === null ? (
-              <p className="empty">Add your height to see where your BMI falls.</p>
+              // The gauge carries its own title, so name it here when absent.
+              <>
+                <h3>Body mass index</h3>
+                <p className="empty">Add your height to see where your BMI falls.</p>
+              </>
             ) : (
               <BmiGauge bmi={bmi} />
             )}
