@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useStore } from '../state/useStore'
+import { useProfile, useStore } from '../state/useStore'
 import { SLOTS, type MealPlan, type Slot } from '../types'
 import {
   MACRO_KEYS,
@@ -150,10 +150,11 @@ function PlanBoard({ plan }: { plan: MealPlan }) {
 }
 
 export function PlanPage() {
-  const { state, dispatch, mealsById, ingredientsById, activePlan } = useStore()
+  const { dispatch, mealsById, ingredientsById, activePlan } = useStore()
+  const profile = useProfile()
   const [newName, setNewName] = useState('')
 
-  const goals = state.goals
+  const goals = profile.goals
   const totals = useMemo(
     () => (activePlan ? macrosForPlan(activePlan, mealsById, ingredientsById) : null),
     [activePlan, mealsById, ingredientsById],
@@ -239,7 +240,7 @@ export function PlanPage() {
       </div>
 
       <div className="chips">
-        {state.plans.map((plan) => (
+        {profile.plans.map((plan) => (
           <button
             key={plan.id}
             type="button"

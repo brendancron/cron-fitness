@@ -1,21 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { EXTRAS_NAME, reducer, type Action } from '../state/reducer'
-import { buildSeedState } from '../data/seed'
+import { buildDemoState } from './fixtures'
 import { atLeast, atMost, NO_GOAL, type AppState } from '../types'
 import { macrosForMeal } from '../lib/macros'
+import { activeProfileOf } from '../lib/profiles'
+
+/** The profile every personal action applies to. */
+const me = (s: AppState) => {
+  const found = activeProfileOf(s.profiles, s.activeProfileId)
+  if (!found) throw new Error('expected an active profile')
+  return found
+}
 
 function run(state: AppState, ...actions: Action[]): AppState {
   return actions.reduce(reducer, state)
 }
 
-const seed = buildSeedState()
+const seed = buildDemoState()
 
 describe('seed data', () => {
   it('builds a coherent starter state', () => {
     expect(seed.ingredients.length).toBeGreaterThan(20)
     expect(seed.meals.length).toBeGreaterThan(0)
-    expect(seed.plans).toHaveLength(1)
-    expect(seed.weights.length).toBeGreaterThan(20)
+    expect(me(seed).plans).toHaveLength(1)
+    expect(me(seed).weights.length).toBeGreaterThan(20)
   })
 
   it('ships a pantry in US customary servings', () => {
@@ -24,7 +32,7 @@ describe('seed data', () => {
   })
 
   it('logs sample weigh-ins in order, ending today', () => {
-    const times = seed.weights.map((w) => Date.parse(w.at))
+    const times = me(seed).weights.map((w) => Date.parse(w.at))
     expect([...times].sort((a, b) => a - b)).toEqual(times)
     expect(Date.now() - times[times.length - 1]).toBeLessThan(2 * 86_400_000)
   })
@@ -40,7 +48,7 @@ describe('seed data', () => {
 
   it('has no plan entry pointing at a missing meal', () => {
     const ids = new Set(seed.meals.map((m) => m.id))
-    for (const plan of seed.plans) {
+    for (const plan of me(seed).plans) {
       for (const entry of plan.entries) {
         expect(ids.has(entry.mealId)).toBe(true)
       }
@@ -123,41 +131,41 @@ describe('meal actions', () => {
     const meal = seed.meals[0]
     const next = run(seed, { type: 'meal/remove', id: meal.id })
     expect(next.meals.some((m) => m.id === meal.id)).toBe(false)
-    expect(next.plans.every((p) => p.entries.every((e) => e.mealId !== meal.id))).toBe(true)
+    expect(me(next).plans.every((p) => p.entries.every((e) => e.mealId !== meal.id))).toBe(true)
   })
 })
 
 describe('plan actions', () => {
   it('adds an entry with the requested servings', () => {
-    const plan = seed.plans[0]
+    const plan = me(seed).plans[0]
     const next = run(seed, {
       type: 'plan/addEntry', planId: plan.id, mealId: seed.meals[1].id, slot: 'Snack', servings: 1.5,
     })
-    expect(next.plans[0].entries.at(-1)?.servings).toBe(1.5)
+    expect(me(next).plans[0].entries.at(-1)?.servings).toBe(1.5)
   })
 
   it('defaults servings to one', () => {
-    const next = run(seed, { type: 'plan/addEntry', planId: seed.plans[0].id, mealId: seed.meals[1].id, slot: 'Snack' })
-    expect(next.plans[0].entries.at(-1)?.servings).toBe(1)
+    const next = run(seed, { type: 'plan/addEntry', planId: me(seed).plans[0].id, mealId: seed.meals[1].id, slot: 'Snack' })
+    expect(me(next).plans[0].entries.at(-1)?.servings).toBe(1)
   })
 
   it('moves an entry between slots', () => {
-    const entry = seed.plans[0].entries[0]
-    const next = run(seed, { type: 'plan/setEntrySlot', planId: seed.plans[0].id, entryId: entry.id, slot: 'Dinner' })
-    expect(next.plans[0].entries[0].slot).toBe('Dinner')
+    const entry = me(seed).plans[0].entries[0]
+    const next = run(seed, { type: 'plan/setEntrySlot', planId: me(seed).plans[0].id, entryId: entry.id, slot: 'Dinner' })
+    expect(me(next).plans[0].entries[0].slot).toBe('Dinner')
   })
 
   it('picks a surviving plan as active when the active one is deleted', () => {
     const withTwo = run(seed, { type: 'plan/add', name: 'Rest day' })
-    expect(withTwo.activePlanId).toBe(withTwo.plans[1].id)
-    const next = run(withTwo, { type: 'plan/remove', id: withTwo.plans[1].id })
-    expect(next.activePlanId).toBe(next.plans[0].id)
+    expect(me(withTwo).activePlanId).toBe(me(withTwo).plans[1].id)
+    const next = run(withTwo, { type: 'plan/remove', id: me(withTwo).plans[1].id })
+    expect(me(next).activePlanId).toBe(me(next).plans[0].id)
   })
 
   it('clears the active plan when the last one goes', () => {
-    const next = run(seed, { type: 'plan/remove', id: seed.plans[0].id })
-    expect(next.plans).toHaveLength(0)
-    expect(next.activePlanId).toBeNull()
+    const next = run(seed, { type: 'plan/remove', id: me(seed).plans[0].id })
+    expect(me(next).plans).toHaveLength(0)
+    expect(me(next).activePlanId).toBeNull()
   })
 })
 
@@ -166,20 +174,20 @@ describe('loose ingredients from the fit finder', () => {
 
   it('creates an Extras meal in the plan on first use', () => {
     const next = run(seed, {
-      type: 'plan/addLooseIngredient', planId: seed.plans[0].id, ingredientId: oil.id, quantity: 2,
+      type: 'plan/addLooseIngredient', planId: me(seed).plans[0].id, ingredientId: oil.id, quantity: 2,
     })
     const extras = next.meals.find((m) => m.name === EXTRAS_NAME)!
     expect(extras).toBeTruthy()
     expect(extras.items).toHaveLength(1)
-    expect(next.plans[0].entries.some((e) => e.mealId === extras.id)).toBe(true)
+    expect(me(next).plans[0].entries.some((e) => e.mealId === extras.id)).toBe(true)
   })
 
   it('reuses that Extras meal on later adds rather than making another', () => {
     const almonds = seed.ingredients.find((i) => i.name === 'Almonds')!
     const next = run(
       seed,
-      { type: 'plan/addLooseIngredient', planId: seed.plans[0].id, ingredientId: oil.id, quantity: 1 },
-      { type: 'plan/addLooseIngredient', planId: seed.plans[0].id, ingredientId: almonds.id, quantity: 20 },
+      { type: 'plan/addLooseIngredient', planId: me(seed).plans[0].id, ingredientId: oil.id, quantity: 1 },
+      { type: 'plan/addLooseIngredient', planId: me(seed).plans[0].id, ingredientId: almonds.id, quantity: 20 },
     )
     const extras = next.meals.filter((m) => m.name === EXTRAS_NAME)
     expect(extras).toHaveLength(1)
@@ -189,8 +197,8 @@ describe('loose ingredients from the fit finder', () => {
   it('tops up the same ingredient added twice', () => {
     const next = run(
       seed,
-      { type: 'plan/addLooseIngredient', planId: seed.plans[0].id, ingredientId: oil.id, quantity: 1 },
-      { type: 'plan/addLooseIngredient', planId: seed.plans[0].id, ingredientId: oil.id, quantity: 2 },
+      { type: 'plan/addLooseIngredient', planId: me(seed).plans[0].id, ingredientId: oil.id, quantity: 1 },
+      { type: 'plan/addLooseIngredient', planId: me(seed).plans[0].id, ingredientId: oil.id, quantity: 2 },
     )
     const extras = next.meals.find((m) => m.name === EXTRAS_NAME)!
     expect(extras.items).toHaveLength(1)
@@ -200,7 +208,7 @@ describe('loose ingredients from the fit finder', () => {
   it('actually moves the plan total', () => {
     const ingredientsById = new Map(seed.ingredients.map((i) => [i.id, i]))
     const next = run(seed, {
-      type: 'plan/addLooseIngredient', planId: seed.plans[0].id, ingredientId: oil.id, quantity: 2,
+      type: 'plan/addLooseIngredient', planId: me(seed).plans[0].id, ingredientId: oil.id, quantity: 2,
     })
     const extras = next.meals.find((m) => m.name === EXTRAS_NAME)!
     expect(macrosForMeal(extras, ingredientsById).fat).toBeCloseTo(27)
@@ -216,7 +224,7 @@ describe('loose ingredients from the fit finder', () => {
 describe('goal actions', () => {
   it('stores bounds as given', () => {
     const goals = { calories: atMost(2000), protein: atLeast(200), carbs: NO_GOAL, fat: atMost(60) }
-    expect(run(seed, { type: 'goals/set', goals }).goals).toEqual(goals)
+    expect(me(run(seed, { type: 'goals/set', goals })).goals).toEqual(goals)
   })
 })
 
@@ -225,46 +233,48 @@ describe('weight actions', () => {
 
   it('adds a reading with a generated id', () => {
     const next = run(seed, { type: 'weight/add', kg: 81.2, at })
-    expect(next.weights).toHaveLength(seed.weights.length + 1)
-    expect(next.weights.at(-1)?.kg).toBe(81.2)
-    expect(next.weights.at(-1)?.id).toBeTruthy()
+    expect(me(next).weights).toHaveLength(me(seed).weights.length + 1)
+    expect(me(next).weights.at(-1)?.kg).toBe(81.2)
+    expect(me(next).weights.at(-1)?.id).toBeTruthy()
   })
 
   it('keeps a backdated reading at the instant given, not now', () => {
     const next = run(seed, { type: 'weight/add', kg: 80, at: '2025-11-02T08:15:00.000Z' })
-    expect(next.weights.at(-1)?.at).toBe('2025-11-02T08:15:00.000Z')
+    expect(me(next).weights.at(-1)?.at).toBe('2025-11-02T08:15:00.000Z')
   })
 
   it('stores an optional note', () => {
     const next = run(seed, { type: 'weight/add', kg: 80, at, note: 'After a rest day' })
-    expect(next.weights.at(-1)?.note).toBe('After a rest day')
+    expect(me(next).weights.at(-1)?.note).toBe('After a rest day')
   })
 
   it('updates and removes a reading', () => {
     const added = run(seed, { type: 'weight/add', kg: 81.2, at })
-    const target = added.weights.at(-1)!
+    const target = me(added).weights.at(-1)!
     const edited = run(added, { type: 'weight/update', entry: { ...target, kg: 80.4 } })
-    expect(edited.weights.at(-1)?.kg).toBe(80.4)
-    expect(run(edited, { type: 'weight/remove', id: target.id }).weights).toHaveLength(seed.weights.length)
+    expect(me(edited).weights.at(-1)?.kg).toBe(80.4)
+    expect(me(run(edited, { type: 'weight/remove', id: target.id })).weights).toHaveLength(
+      me(seed).weights.length,
+    )
   })
 
   it('leaves the rest of the state alone', () => {
     const next = run(seed, { type: 'weight/add', kg: 81.2, at })
     expect(next.meals).toBe(seed.meals)
-    expect(next.goals).toBe(seed.goals)
+    expect(me(next).goals).toBe(me(seed).goals)
   })
 })
 
 describe('unit preference', () => {
   it('defaults to US units and can be switched', () => {
-    expect(seed.units).toBe('imperial')
-    expect(run(seed, { type: 'units/set', units: 'metric' }).units).toBe('metric')
+    expect(me(seed).units).toBe('imperial')
+    expect(me(run(seed, { type: 'units/set', units: 'metric' })).units).toBe('metric')
   })
 })
 
 describe('whole-state actions', () => {
   it('replaces and resets', () => {
-    const emptied: AppState = { ...seed, meals: [], plans: [], activePlanId: null }
+    const emptied: AppState = { ...seed, meals: [] }
     expect(run(seed, { type: 'state/replace', state: emptied }).meals).toHaveLength(0)
     expect(run(emptied, { type: 'state/reset' }).meals.length).toBeGreaterThan(0)
   })

@@ -1,13 +1,4 @@
-import {
-  atLeast,
-  atMost,
-  NO_GOAL,
-  type AppState,
-  type Ingredient,
-  type Meal,
-  type MealPlan,
-  type WeightEntry,
-} from '../types'
+import type { AppState, Ingredient, Meal } from '../types'
 
 /**
  * Starter pantry, in US customary servings. Values come from standard reference
@@ -66,34 +57,12 @@ function pick(list: Ingredient[], name: string): string {
   return found.id
 }
 
-const DAY_MS = 86_400_000
-
 /**
- * Eight weeks of sample weigh-ins, ending today: a slow downward trend with the
- * day-to-day noise real bodyweight has, so the chart shows why the trailing
- * average is the line worth reading. Deterministic, so it looks the same each
- * time the app is reset.
+ * The state a browser starts from: a pantry and a few meals to build with, and
+ * nobody using them yet. Profiles are created by the person, never invented —
+ * a made-up "Me" holding fabricated weigh-ins is the wrong first impression
+ * once profiles are real people.
  */
-function buildSeedWeights(now = Date.now()): WeightEntry[] {
-  const entries: WeightEntry[] = []
-  let index = 0
-  for (let daysAgo = 56; daysAgo >= 0; daysAgo -= 1) {
-    // Roughly five weigh-ins a week, skipping a couple of days each week.
-    if (daysAgo % 7 === 3 || daysAgo % 7 === 6) continue
-    const trend = 82.5 - (56 - daysAgo) * 0.055
-    // A fixed wobble, not random, so resets are reproducible.
-    const noise = Math.sin(daysAgo * 1.7) * 0.42 + Math.cos(daysAgo * 0.9) * 0.28
-    const at = new Date(now - daysAgo * DAY_MS)
-    at.setHours(7, 30, 0, 0)
-    entries.push({
-      id: `wt_seed_${index++}`,
-      kg: Math.round((trend + noise) * 10) / 10,
-      at: at.toISOString(),
-    })
-  }
-  return entries
-}
-
 export function buildSeedState(): AppState {
   const ingredients = withIds()
   const ref = (name: string) => pick(ingredients, name)
@@ -142,35 +111,12 @@ export function buildSeedState(): AppState {
     },
   ]
 
-  const plans: MealPlan[] = [
-    {
-      id: 'plan_seed_0',
-      name: 'Training day',
-      entries: [
-        { id: 'pe_0a', mealId: 'meal_seed_0', slot: 'Breakfast', servings: 1 },
-        { id: 'pe_0b', mealId: 'meal_seed_1', slot: 'Lunch', servings: 1 },
-        { id: 'pe_0c', mealId: 'meal_seed_2', slot: 'Dinner', servings: 1 },
-        { id: 'pe_0d', mealId: 'meal_seed_3', slot: 'Snack', servings: 1 },
-      ],
-    },
-  ]
-
   return {
-    goals: {
-      // Bounds, not absolutes, and only on the two things most people want to
-      // hold steady. Carbs and fat are counted but left free, so a carb-heavy
-      // or fat-heavy day is fine as long as energy and protein hold. The
-      // Starting points card on the Goals screen offers other shapes.
-      calories: atMost(2400),
-      protein: atLeast(180),
-      carbs: NO_GOAL,
-      fat: NO_GOAL,
-    },
+    // Nobody yet: the app opens on profile setup until someone is created.
+    profiles: [],
+    activeProfileId: '',
+    // Shared from the start — a pantry is worth having before anyone signs up.
     ingredients,
     meals,
-    plans,
-    activePlanId: 'plan_seed_0',
-    weights: buildSeedWeights(),
-    units: 'imperial',
   }
 }

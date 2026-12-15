@@ -1,6 +1,8 @@
 /** Mifflin-St Jeor resting metabolic rate, with activity and goal multipliers. */
 
-export type Sex = 'male' | 'female' | 'unspecified'
+import type { Sex } from '../types'
+
+export type { Sex }
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'athlete'
 export type Objective = 'cut' | 'maintain' | 'lean-bulk'
 

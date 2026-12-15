@@ -27,6 +27,11 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
+/** "1 weigh-in", "2 weigh-ins" — counts read as prose, not as data. */
+export function plural(count: number, singular: string, many = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : many}`
+}
+
 /** Joins a list for prose: "a", "a and b", "a, b and c". */
 export function listSentence(items: string[]): string {
   if (items.length <= 1) return items[0] ?? ''

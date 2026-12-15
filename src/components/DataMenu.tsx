@@ -45,7 +45,11 @@ export function DataMenu() {
         type="button"
         className="btn btn-sm btn-ghost btn-danger"
         onClick={() => {
-          if (window.confirm('Reset to the starter pantry and sample plan? Your own entries will be lost.')) {
+          if (
+            window.confirm(
+              'Reset to the starter pantry? Every profile, plan and weigh-in in this browser will be lost.',
+            )
+          ) {
             dispatch({ type: 'state/reset' })
           }
         }}

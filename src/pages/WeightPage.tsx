@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useStore } from '../state/useStore'
+import { useProfile, useStore } from '../state/useStore'
 import type { UnitSystem, WeightEntry } from '../types'
 import {
   changeOver,
@@ -52,8 +52,9 @@ function ChangeTile({ label, change, units }: { label: string; change: number | 
 }
 
 export function WeightPage() {
-  const { state, dispatch } = useStore()
-  const units = state.units
+  const { dispatch } = useStore()
+  const profile = useProfile()
+  const units = profile.units
   const unit = weightUnit(units)
 
   const [value, setValue] = useState('')
@@ -63,7 +64,7 @@ export function WeightPage() {
   const [editing, setEditing] = useState<WeightEntry | null>(null)
   const [range, setRange] = useState<(typeof RANGES)[number]['id']>('90')
 
-  const allPoints = useMemo(() => withTrend(state.weights, TREND_WINDOW), [state.weights])
+  const allPoints = useMemo(() => withTrend(profile.weights, TREND_WINDOW), [profile.weights])
 
   const visiblePoints = useMemo(() => {
     const days = RANGES.find((r) => r.id === range)!.days
@@ -118,7 +119,7 @@ export function WeightPage() {
     dispatch({ type: 'units/set', units: next })
   }
 
-  const rows = useMemo(() => sortEntries(state.weights).reverse(), [state.weights])
+  const rows = useMemo(() => sortEntries(profile.weights).reverse(), [profile.weights])
 
   return (
     <>
@@ -179,7 +180,7 @@ export function WeightPage() {
           </span>
           <span className="tile-delta">
             {first && latest && latest !== first
-              ? `${state.weights.length} readings since ${formatDateTime(first.entry.at).split(',')[0]}`
+              ? `${profile.weights.length} readings since ${formatDateTime(first.entry.at).split(',')[0]}`
               : 'Log a second reading to compare'}
           </span>
         </div>

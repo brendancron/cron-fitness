@@ -117,13 +117,79 @@ export interface WeightEntry {
 
 export type UnitSystem = 'metric' | 'imperial'
 
-export interface AppState {
+/**
+ * Mifflin-St Jeor was only fitted to male and female; `unspecified` is handled
+ * as the midpoint of the two. See SEX_OFFSET in lib/tdee.
+ */
+export type Sex = 'male' | 'female' | 'unspecified'
+
+/**
+ * The stable facts about a person that the estimators need. Date of birth
+ * rather than age, so the figure stays right without anyone editing it.
+ */
+export interface Body {
+  sex: Sex
+  /** ISO calendar date, `YYYY-MM-DD`. Null until given. */
+  dob: string | null
+  /** Centimeters — canonical, converted only for display. */
+  heightCm: number | null
+}
+
+export const EMPTY_BODY: Body = { sex: 'unspecified', dob: null, heightCm: null }
+
+/**
+ * What someone is here to do. Recorded per profile and shown back to them, but
+ * nothing branches on it yet — the tools these unlock come later.
+ */
+export type FitnessFocus =
+  | 'lose-fat'
+  | 'gain-muscle'
+  | 'gain-strength'
+  | 'improve-endurance'
+  | 'get-in-shape'
+  | 'maintain'
+
+export const FITNESS_FOCUSES: FitnessFocus[] = [
+  'lose-fat',
+  'gain-muscle',
+  'gain-strength',
+  'improve-endurance',
+  'get-in-shape',
+  'maintain',
+]
+
+/** Pickable profile colors. Named so a save never carries a raw hex. */
+export type ProfileColor = 'rose' | 'amber' | 'green' | 'teal' | 'blue' | 'violet'
+
+export const PROFILE_COLORS: ProfileColor[] = ['rose', 'amber', 'green', 'teal', 'blue', 'violet']
+
+/**
+ * One person sharing the browser. There are no accounts and no passwords —
+ * a profile is a partition of the data, not a security boundary.
+ *
+ * Everything personal lives here. Ingredients and meals stay on AppState,
+ * because a shared pantry is the point: one person entering a food makes it
+ * available to everyone.
+ */
+export interface Profile {
+  id: string
+  name: string
+  color: ProfileColor
+  body: Body
+  focuses: FitnessFocus[]
   goals: Goals
-  ingredients: Ingredient[]
-  meals: Meal[]
   plans: MealPlan[]
   activePlanId: string | null
   weights: WeightEntry[]
   /** Display preference for bodyweight and height; storage stays metric. */
   units: UnitSystem
+}
+
+export interface AppState {
+  profiles: Profile[]
+  activeProfileId: string
+  /** Shared across every profile. */
+  ingredients: Ingredient[]
+  /** Shared across every profile. */
+  meals: Meal[]
 }

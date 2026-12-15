@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { atLeast, atMost, between, NO_GOAL, type Goals } from '../types'
 import { anchorFrom, applyNumbers, GOAL_TEMPLATES, matchingTemplate } from '../lib/goalTemplates'
 import { caloriesFromMacros, goalKind, MACRO_KEYS } from '../lib/macros'
-import { buildSeedState } from '../data/seed'
+import { buildDemoState } from './fixtures'
 
 const anchor = { calories: 2400, protein: 180 }
 const byId = (id: string) => GOAL_TEMPLATES.find((t) => t.id === id)!
 
 describe('the shipped default', () => {
   it('bounds calories and protein only, leaving carbs and fat free', () => {
-    const goals = buildSeedState().goals
+    const goals = buildDemoState().profiles[0].goals
     expect(goals.calories).toEqual(atMost(2400))
     expect(goals.protein).toEqual(atLeast(180))
     expect(goals.carbs).toEqual(NO_GOAL)
@@ -17,7 +17,7 @@ describe('the shipped default', () => {
   })
 
   it('is one of the offered starting points', () => {
-    expect(matchingTemplate(buildSeedState().goals)?.id).toBe('energy-protein')
+    expect(matchingTemplate(buildDemoState().profiles[0].goals)?.id).toBe('energy-protein')
   })
 })
 
