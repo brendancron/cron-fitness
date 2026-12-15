@@ -15,8 +15,10 @@ import {
 import { describeGoal, MACRO_KEYS, MACRO_LABELS, MACRO_UNITS } from '../lib/macros'
 import { plural, signed } from '../lib/format'
 import { SEX_LABELS } from '../lib/tdee'
+import { bmiFrom } from '../lib/bmi'
 import { FocusIcon } from './FocusIcon'
 import { WeightChart } from './WeightChart'
+import { BmiGauge } from './BmiGauge'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -60,6 +62,8 @@ export function ProfilePage({ onEdit, onOpenWeight }: { onEdit: () => void; onOp
   const recent = trend.filter((p) => p.time >= newest - CHART_DAYS * DAY_MS)
   // One point draws nothing useful, so fall back to the whole history.
   const chartPoints = recent.length > 1 ? recent : trend
+  // Needs both numbers; either one missing means there is nothing to show.
+  const bmi = latest && profile.body.heightCm ? bmiFrom(latest.kg, profile.body.heightCm) : null
 
   return (
     <div className="profile-page">
@@ -157,6 +161,28 @@ export function ProfilePage({ onEdit, onOpenWeight }: { onEdit: () => void; onOp
                 Dots are weigh-ins, the line the {TREND_WINDOW}-day average, over the{' '}
                 {CHART_DAYS} days up to your latest reading. The Weight tab has the full history
                 and other ranges.
+              </p>
+            </>
+          )}
+        </div>
+
+        <div className="card">
+          <h2>Body mass index</h2>
+          {bmi === null ? (
+            <p className="empty">
+              {profile.body.heightCm
+                ? 'Log a weigh-in to see where your BMI falls.'
+                : 'Add your height to see where your BMI falls.'}
+            </p>
+          ) : (
+            <>
+              <BmiGauge bmi={bmi} />
+              <p className="hint bmi-note">
+                BMI is a rough screening figure, not a measure of health. It knows only your
+                height and your weight, so it cannot tell muscle from fat and takes no account
+                of build, age, sex or ancestry — muscular people routinely read high while
+                carrying very little fat. Treat it as one crude guideline among many rather
+                than a verdict, and talk to a clinician before acting on it.
               </p>
             </>
           )}

@@ -60,8 +60,27 @@ describe('pages render without throwing', () => {
     expect(html).toContain('<svg')
     expect(html).not.toContain('The chart starts with your first weigh-in')
     expect(html).toContain('Goals and plans')
+    // The demo profile has no height, so BMI cannot be computed and the card
+    // asks for the missing number instead of guessing one.
+    expect(html).toContain('Body mass index')
+    expect(html).toContain('Add your height')
     // The demo profile logs weigh-ins but has no body details filled in.
     expect(html).toContain('Not set')
+  })
+
+  it('shows BMI with its limits attached once height and weight are known', () => {
+    const state = buildDemoState()
+    state.profiles[0].body = { ...state.profiles[0].body, heightCm: 180 }
+    localStorage.setItem(KEY, JSON.stringify(state))
+
+    const html = render(<ProfilePage onEdit={() => {}} onOpenWeight={() => {}} />)
+    expect(html).toContain('Body mass index')
+    expect(html).not.toContain('Add your height')
+    // The band is named in text, so the reading never rests on color alone.
+    expect(html).toMatch(/Underweight|Healthy weight|Overweight|Obese/)
+    // The caveat is part of the card, not something a caller may omit.
+    expect(html).toContain('not a measure of health')
+    expect(html).toContain('cannot tell muscle from fat')
   })
 
   it('opens on profile setup when nobody exists yet', () => {

@@ -1423,3 +1423,97 @@ td.row-meta {
 .profile-page-wide {
   width: min(48rem, 100%);
 }
+
+/*
+  BMI scale. Every band wears the same neutral tone on purpose: coloring them
+  accent-to-danger would turn height and weight into a health verdict, which
+  the note under the gauge explicitly disclaims. The marker carries the accent;
+  the band is named in text, so nothing reads by color alone.
+*/
+.bmi-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.bmi-value {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.bmi-band {
+  color: var(--text-secondary);
+}
+
+.bmi-track {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  margin-top: 0.75rem;
+  height: 10px;
+}
+
+.bmi-segment {
+  background: var(--grid);
+  border-radius: 2px;
+}
+
+.bmi-segment:first-child {
+  border-radius: 5px 2px 2px 5px;
+}
+
+.bmi-segment:last-child {
+  border-radius: 2px 5px 5px 2px;
+}
+
+/* The band you are in is a step darker, not a different hue. */
+.bmi-segment.is-current {
+  background: var(--border-strong);
+}
+
+.bmi-marker {
+  position: absolute;
+  top: -3px;
+  width: 4px;
+  height: 16px;
+  margin-left: -2px;
+  background: var(--focus);
+  border-radius: 2px;
+  /* A ring so the marker stays legible wherever it lands on the track. */
+  box-shadow: 0 0 0 2px var(--surface-1);
+}
+
+.bmi-ticks {
+  position: relative;
+  height: 1.1rem;
+  margin-top: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.bmi-tick {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.bmi-legend {
+  position: relative;
+  height: 1.1rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.bmi-legend span {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.bmi-legend .is-current {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.bmi-note {
+  margin: 0.9rem 0 0;
+}
