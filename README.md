@@ -8,12 +8,20 @@ read the plan against those bounds at every step.
 React 19 + TypeScript + Vite. No backend — everything is held in `localStorage`
 in your own browser, with JSON export and import so the data is never trapped.
 
+Live at **<https://brendancron.github.io/macro-planner/>** — your data stays in
+that browser, so the hosted copy and a local checkout keep separate plans.
+
 ## Running it
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
 ```
+
+Pushing to `main` typechecks, lints, tests and publishes to GitHub Pages
+(`.github/workflows/deploy.yml`). The build is served from `/macro-planner/`,
+which is why `vite.config.ts` sets `base` for builds but leaves the dev server
+at `/`.
 
 | Script | What it does |
 | --- | --- |
