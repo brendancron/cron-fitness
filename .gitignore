@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Worktrees are checkouts, not source — but .claude/ is tracked for commands.
+.claude/worktrees/
