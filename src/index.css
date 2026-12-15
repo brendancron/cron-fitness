@@ -833,6 +833,13 @@ tfoot td {
   display: inline;
 }
 
+/* As a table cell the meta is the cell itself. `display: block` would drop it
+   out of the table layout, so it would not fill the row height, its border
+   would sit above the row's, and it would lose vertical centring. */
+td.row-meta {
+  display: table-cell;
+}
+
 .slot-group + .slot-group {
   margin-top: 1rem;
 }
