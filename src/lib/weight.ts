@@ -1,4 +1,5 @@
 import type { UnitSystem, WeightEntry } from '../types'
+import { signed } from './format'
 import { CM_PER_IN } from './tdee'
 
 export const LB_PER_KG = 2.20462
@@ -51,6 +52,14 @@ export function formatHeight(cm: number, units: UnitSystem): string {
 }
 
 /** Oldest first — the order every chart and average below assumes. */
+/**
+ * A change, not a mass: "-1.4 lb" reads as movement where "1.4 lb" would read
+ * as a weight. Signed, converted, and carrying its unit.
+ */
+export function signedWeight(changeKg: number, units: UnitSystem): string {
+  return `${signed(toDisplay(changeKg, units), 1)} ${weightUnit(units)}`
+}
+
 export function sortEntries(entries: WeightEntry[]): WeightEntry[] {
   return [...entries].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 }

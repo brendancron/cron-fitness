@@ -8,7 +8,8 @@ import { PlanPage } from '../pages/PlanPage'
 import { WeightPage } from '../pages/WeightPage'
 import App from '../App'
 import { ProfilePage } from '../components/ProfilePage'
-import { buildDemoState } from './fixtures'
+import { WeightCard } from '../components/WeightCard'
+import { buildDemoState, demoWeights } from './fixtures'
 
 const KEY = 'macro-planner:v1'
 
@@ -81,6 +82,26 @@ describe('pages render without throwing', () => {
     // The caveat is part of the card, not something a caller may omit.
     expect(html).toContain('not a measure of health')
     expect(html).toContain('cannot tell muscle from fat')
+  })
+
+  it('renders the weight card from readings alone, with no store behind it', () => {
+    // Rendered outside StoreProvider on purpose: the card takes its data as
+    // props, so it can go anywhere a set of weigh-ins exists rather than only
+    // where the active profile is.
+    const html = renderToString(
+      <WeightCard weights={demoWeights()} units="imperial" heightCm={180} />,
+    )
+    expect(html).toContain('Weight')
+    expect(html).toContain('Body mass index')
+    // The caveat is revealed on hover, not removed: it stays in the markup and
+    // stays wired to its trigger, so a screen reader reaches it either way.
+    expect(html).toContain('not a measure of health')
+    expect(html).toContain('role="tooltip"')
+    const describedBy = html.match(/aria-describedby="([^"]+)"/)?.[1]
+    expect(describedBy).toBeTruthy()
+    expect(html).toContain(`id="${describedBy}"`)
+    // No handler given, so the card offers no button to a read-only placement.
+    expect(html).not.toContain('Log a weigh-in')
   })
 
   it('opens on profile setup when nobody exists yet', () => {

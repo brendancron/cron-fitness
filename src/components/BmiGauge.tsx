@@ -1,3 +1,4 @@
+import { useId, useState } from 'react'
 import { bandFor, BMI_BANDS, BMI_SCALE, scalePosition } from '../lib/bmi'
 
 /** Boundaries worth printing under the track. */
@@ -18,6 +19,11 @@ const TICKS = [18.5, 25, 30]
  */
 export function BmiGauge({ bmi }: { bmi: number }) {
   const band = bandFor(bmi)
+  // Hover alone would hide this on a phone and from the keyboard, so the
+  // trigger is a real button: tap or focus opens it too, and the text stays
+  // in the accessibility tree where `aria-describedby` can reach it.
+  const caveatId = useId()
+  const [showCaveat, setShowCaveat] = useState(false)
   const { min, max } = BMI_SCALE
   const span = max - min
   const left = scalePosition(bmi) * 100
@@ -27,6 +33,31 @@ export function BmiGauge({ bmi }: { bmi: number }) {
       <div className="bmi-head">
         <span className="bmi-value">{bmi.toFixed(1)}</span>
         <span className="bmi-band">{band.label}</span>
+
+        <span className="bmi-info">
+          <button
+            type="button"
+            className="bmi-info-trigger"
+            aria-expanded={showCaveat}
+            aria-describedby={caveatId}
+            onClick={() => setShowCaveat((v) => !v)}
+          >
+            <span aria-hidden="true">i</span>
+            <span className="sr-only">What BMI does and does not tell you</span>
+          </button>
+
+          <span
+            role="tooltip"
+            id={caveatId}
+            className={`bmi-caveat${showCaveat ? ' is-open' : ''}`}
+          >
+            BMI is a rough screening figure, not a measure of health. It knows only your height
+            and your weight, so it cannot tell muscle from fat and takes no account of build,
+            age, sex or ancestry — muscular people routinely read high while carrying very
+            little fat. Treat it as one crude guideline among many rather than a verdict, and
+            talk to a clinician before acting on it.
+          </span>
+        </span>
       </div>
 
       <div
