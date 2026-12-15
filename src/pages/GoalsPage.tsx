@@ -24,6 +24,7 @@ import {
 import { ageFrom } from '../lib/profiles'
 import { EnergySplitBar, MacroTile } from '../components/viz'
 import { WeightGoalCard } from '../components/WeightGoalCard'
+import { dailyEnergyDelta, resolveGoal } from '../lib/goals'
 import { listSentence, percent } from '../lib/format'
 import {
   ACTIVITY,
@@ -195,6 +196,17 @@ export function GoalsPage() {
   const bodyKnown = age !== null && profile.body.heightCm !== null && loggedWeight !== null
   const maintenance = bodyKnown ? totalExpenditure(tdee) : null
 
+  /*
+    What the weight goal asks the day to come to. This is the join between the
+    two layers: the goal names a rate, the rate is an energy deficit or
+    surplus, and that lands on top of maintenance as a number of calories.
+  */
+  const goalRate = profile.weightGoal
+    ? resolveGoal(profile.weightGoal, loggedWeight?.kg ?? null).rateKgPerWeek
+    : null
+  const goalCalories =
+    maintenance !== null && goalRate !== null ? maintenance + dailyEnergyDelta(goalRate) : null
+
   const setBody = (patch: Partial<Body>) =>
     dispatch({ type: 'profile/update', profile: { ...profile, body: { ...profile.body, ...patch } } })
 
@@ -245,9 +257,10 @@ export function GoalsPage() {
       </div>
 
       {/*
-        The goal comes before the bounds because it is upstream of them: the
-        bounds are how you get there, and a figure derived from the goal is
-        what will eventually set them.
+        The order is the point. A weight goal is upstream of the macros: it is
+        what the macros are for. Showing both at once invited them to be set
+        independently, which is how the page ended up with a hand-typed calorie
+        ceiling sitting under a goal that implies a different one.
       */}
       <WeightGoalCard
         goal={profile.weightGoal}
@@ -260,11 +273,59 @@ export function GoalsPage() {
         onClear={() => dispatch({ type: 'weightGoal/clear' })}
       />
 
-      <div className="tiles">
-        {MACRO_KEYS.map((macro) => (
-          <MacroTile key={macro} macro={macro} value={representativeGrams(goals[macro])} goal={goals[macro]} />
-        ))}
-      </div>
+      {profile.weightGoal === null ? (
+        <p className="hint">
+          Your macros come next, and they come from this. Set a weight goal above and the calories
+          it asks for carry down into the breakdown.
+        </p>
+      ) : (
+        <>
+          <div className="page-head">
+            <div>
+              <h2>Your macro breakdown</h2>
+              <p>
+                How the day divides. The calories come from the weight goal above; the split
+                between protein, carbs and fat is yours.
+              </p>
+            </div>
+          </div>
+
+          {goalCalories !== null && (
+            <section className="card">
+              <div className="card-head">
+                <h2>Calories from your weight goal</h2>
+              </div>
+              <p className="goal-statement">
+                <strong>{`${Math.round(goalCalories).toLocaleString()} cal a day`}</strong>
+              </p>
+              {calorieCeiling !== null && Math.abs(calorieCeiling - goalCalories) < 1 ? (
+                <p className="hint">Your calorie ceiling matches it.</p>
+              ) : (
+                <>
+                  <p className="hint">
+                    {calorieCeiling === null
+                      ? 'Your calorie ceiling is not set, so nothing is holding the day to this.'
+                      : `Your calorie ceiling is ${Math.round(calorieCeiling).toLocaleString()} cal, which asks for a different rate than the goal does.`}
+                  </p>
+                  <div className="inline form-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setGoals({ ...goals, calories: atMost(Math.round(goalCalories)) })}
+                    >
+                      Use the goal's figure
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          <div className="tiles">
+            {MACRO_KEYS.map((macro) => (
+              <MacroTile key={macro} macro={macro} value={representativeGrams(goals[macro])} goal={goals[macro]} />
+            ))}
+          </div>
 
       <div className="split">
         <div className="stack" style={{ gap: '1.25rem' }}>
@@ -507,6 +568,8 @@ export function GoalsPage() {
           </div>
         </section>
       </div>
+        </>
+      )}
     </>
   )
 }

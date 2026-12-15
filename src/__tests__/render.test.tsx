@@ -255,13 +255,40 @@ describe('pages render without throwing', () => {
     expect(html).not.toContain('Goals first, food second')
   })
 
-  it('renders the goals page with the current targets', () => {
+  it('holds the macros back until there is a weight goal to derive them from', () => {
+    // The order is the feature: macros are what a weight goal is for, so the
+    // page does not offer a calorie ceiling to type before there is a goal
+    // that implies one.
     const html = render(<GoalsPage />)
     expect(html).toContain('Macro goals')
+    expect(html).toContain('Weight goal')
+    expect(html).toContain('Your macros come next')
+    expect(html).not.toContain('Daily bounds')
+    expect(html).not.toContain('Starting points')
+  })
+
+  it('renders the goals page with the current targets once a goal is set', () => {
+    const state = buildDemoState()
+    // Maintenance is only stated when the body behind it is real, so the join
+    // between goal and calories needs a body to appear at all.
+    state.profiles[0].body = { sex: 'male', dob: '1992-04-18', heightCm: 180 }
+    state.profiles[0].weightGoal = {
+      direction: 'lose',
+      targetKg: 80,
+      pace: 'medium',
+      startKg: 86,
+      startedAt: '2026-12-01T00:00:00.000Z',
+    }
+    localStorage.setItem(KEY, JSON.stringify(state))
+
+    const html = render(<GoalsPage />)
+    expect(html).toContain('Your macro breakdown')
     expect(html).toContain('Daily bounds')
     expect(html).toContain('at most 2,400 cal')
     expect(html).toContain('at least 180 g')
     expect(html).toContain('Starting points')
+    // And the join between the layers is stated, not left for the reader.
+    expect(html).toContain('Calories from your weight goal')
   })
 
   it('renders the ingredients page with the starter pantry', () => {
