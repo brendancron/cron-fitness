@@ -1769,3 +1769,78 @@ td.row-meta {
   gap: 0.2rem 1.1rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* A macro tile you can edit in place: the bound is the display, so the
+   operator and the figure sit on one line and read as the rule they are. */
+.tile-bound .bound-edit {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+}
+
+.bound-kind {
+  appearance: none;
+  border: 1px solid var(--grid);
+  border-radius: 0.375rem;
+  background: var(--surface-2, transparent);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  padding: 0.1rem 0.3rem;
+  cursor: pointer;
+  /* Sized to its own text: a symbol stays narrow, a word is not clipped. */
+  text-align: center;
+}
+
+.bound-kind:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 1px;
+}
+
+.bound-value {
+  border: none;
+  border-bottom: 1px dashed var(--grid);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  padding: 0 0.1rem;
+  width: 4.5ch;
+}
+
+.bound-value:focus {
+  outline: none;
+  border-bottom-color: currentColor;
+}
+
+/* The spinners crowd a figure this size and the step is already set. */
+.bound-value::-webkit-outer-spin-button,
+.bound-value::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.bound-value[type='number'] {
+  -moz-appearance: textfield;
+}
+
+/* Where a generated figure came from, so the tile is not just a number. */
+.tile-note {
+  display: block;
+  margin-top: 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+.bound-sep,
+.tile-bound .unit {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}

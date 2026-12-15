@@ -1,10 +1,12 @@
 import {
+  ACTIVITY_LEVELS,
   atLeast,
   atMost,
   EMPTY_BODY,
   FITNESS_FOCUSES,
   NO_GOAL,
   PROFILE_COLORS,
+  type ActivityLevel,
   type AppState,
   type Body,
   type FitnessFocus,
@@ -102,6 +104,11 @@ function normalizeBody(raw: unknown): Body {
     sex: b.sex === 'male' || b.sex === 'female' ? b.sex : 'unspecified',
     dob: typeof b.dob === 'string' && !Number.isNaN(Date.parse(b.dob)) ? b.dob : null,
     heightCm: heightCm ? (b.heightCm as number) : null,
+    // Predates the field, or unrecognisable: the middle of the range, which is
+    // what the page assumed back when it held this itself.
+    activity: ACTIVITY_LEVELS.includes(b.activity as ActivityLevel)
+      ? (b.activity as ActivityLevel)
+      : 'moderate',
   }
 }
 

@@ -13,6 +13,18 @@ export function fromDisplay(value: number, units: UnitSystem): number {
   return units === 'imperial' ? value / LB_PER_KG : value
 }
 
+/**
+ * A quantity measured per kilogram, restated per the reader's unit of weight.
+ *
+ * Protein guidance is written in g/kg because the literature is, but showing
+ * "2.2 g per kg" to someone whose profile is in pounds asks them to convert a
+ * figure they are meant to act on. In imperial it comes out near the familiar
+ * gram-per-pound: 2.2 g/kg is 1 g/lb.
+ */
+export function perWeightUnit(perKg: number, units: UnitSystem): number {
+  return units === 'imperial' ? perKg / LB_PER_KG : perKg
+}
+
 export function weightUnit(units: UnitSystem): string {
   return units === 'imperial' ? 'lb' : 'kg'
 }

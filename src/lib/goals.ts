@@ -1,4 +1,5 @@
-import type { GoalDirection, MaintainGoal, Pace, PushGoal, WeightGoal } from '../types'
+import type { GoalDirection, Goals, MaintainGoal, Pace, PushGoal, WeightGoal } from '../types'
+import { atLeast, atMost, NO_GOAL } from '../types'
 import type { TrendPoint } from './weight'
 import { changeOver, DAY_MS } from './weight'
 import { BMI_BANDS } from './bmi'
@@ -108,6 +109,81 @@ export function maintainBand(goal: MaintainGoal): [number, number] | null {
  */
 export function dailyEnergyDelta(rateKgPerWeek: number): number {
   return (rateKgPerWeek * KCAL_PER_KG) / 7
+}
+
+/**
+ * Grams of protein per kilogram of anchor weight, by what the goal is doing.
+ *
+ * Protein is the lever that offsets what a deficit costs in lean mass, so the
+ * floor rises with the pace: the pace already encodes how much is at risk, and
+ * the fastest loss is the one the card warns is "harder on lean mass". Tying
+ * the two together is the point — a goal that pushes harder should ask for
+ * more protection, not the same amount.
+ *
+ * Gaining sits at the base figure whatever the pace. A surplus defends lean
+ * mass on its own; what a fast gain costs is the fat fraction, which is not
+ * something protein fixes.
+ */
+export const BASE_PROTEIN_G_PER_KG = 1.6
+
+export const PROTEIN_G_PER_KG: Record<Pushing, Record<Pace, number>> = {
+  lose: { mild: 1.8, medium: 2.0, aggressive: 2.2 },
+  gain: { mild: BASE_PROTEIN_G_PER_KG, medium: BASE_PROTEIN_G_PER_KG, aggressive: BASE_PROTEIN_G_PER_KG },
+}
+
+export interface ProteinFloor {
+  /** Grams a day, to the nearest five. */
+  grams: number
+  gPerKg: number
+  anchorKg: number
+  /** Which weight the floor was taken from. */
+  anchor: 'target' | 'current'
+}
+
+/**
+ * What the goal asks of protein, in grams a day.
+ *
+ * Anchored to the weight you are heading for rather than the one you are on.
+ * Scaled to current weight the floor would fall as you lose, which is backwards
+ * — the leaner you get the more protein defends what is left. Against the
+ * target it is a constant: slightly generous at the start, correct on arrival.
+ *
+ * An open-ended goal has no target to anchor to, so it falls back to the body
+ * on the scale today and says so.
+ *
+ * Unlike the calorie figure this needs no maintenance estimate, so it survives
+ * a profile that has not filled in its age or height.
+ */
+export function proteinFloor(goal: WeightGoal, currentKg: number | null = null): ProteinFloor | null {
+  const targetKg = goal.direction === 'maintain' ? goal.holdKg : goal.targetKg
+  const anchorKg = targetKg ?? currentKg
+  if (anchorKg === null || anchorKg <= 0) return null
+
+  const gPerKg =
+    goal.direction === 'maintain' ? BASE_PROTEIN_G_PER_KG : PROTEIN_G_PER_KG[goal.direction][goal.pace]
+
+  return {
+    grams: Math.round((anchorKg * gPerKg) / 5) * 5,
+    gPerKg,
+    anchorKg,
+    anchor: targetKg === null ? 'current' : 'target',
+  }
+}
+
+/**
+ * The inverse of `dailyEnergyDelta`: what an intake does to the scale.
+ *
+ * The goal derives a calorie figure from a pace, so running it backwards turns
+ * a hand-set calorie figure into the pace it actually implies. That is what
+ * lets a tinkered-with ceiling answer for itself — set 3,000 against a 2,833
+ * maintenance and it can say you would gain, rather than leaving you to work
+ * out what the number you just typed means.
+ *
+ * It inherits the same optimism as the forward conversion: 7,700 cal a kilo
+ * over-predicts as a deficit runs on.
+ */
+export function rateFromCalories(caloriesPerDay: number, maintenanceCalories: number): number {
+  return ((caloriesPerDay - maintenanceCalories) * 7) / KCAL_PER_KG
 }
 
 export type GoalStatus =
@@ -221,6 +297,42 @@ export function resolveGoal(
  * passed on a rate are the same three words, so there is nothing to reconcile
  * between what was chosen and what it is called afterwards.
  */
+/**
+ * The macro bounds a weight goal generates.
+ *
+ * Setting a goal writes these outright — it does not negotiate with whatever
+ * was there before. The goal is upstream of the macros, so what it implies
+ * replaces the old figures rather than sitting beside them waiting to be
+ * reconciled. Two numbers for one decision is how the page ended up with a
+ * hand-typed ceiling quietly disagreeing with the goal above it.
+ *
+ * Carbs and fat are left free. The goal has an opinion about the size of the
+ * day and about protein; how the rest of the energy divides is still yours to
+ * set afterwards.
+ *
+ * Either bound can come out empty without the other being affected: calories
+ * need a maintenance estimate, which needs an age and a height, while protein
+ * needs only a weight to take a share of.
+ */
+export function macrosFromGoal(
+  goal: WeightGoal,
+  currentKg: number | null,
+  maintenanceCalories: number | null,
+): Goals {
+  const rate = resolveGoal(goal, currentKg).rateKgPerWeek
+  const floor = proteinFloor(goal, currentKg)
+
+  return {
+    calories:
+      maintenanceCalories !== null && rate !== null
+        ? atMost(Math.round(maintenanceCalories + dailyEnergyDelta(rate)))
+        : NO_GOAL,
+    protein: floor === null ? NO_GOAL : atLeast(floor.grams),
+    carbs: NO_GOAL,
+    fat: NO_GOAL,
+  }
+}
+
 export type PaceBand = Pace | 'beyond'
 
 export interface PaceVerdict {

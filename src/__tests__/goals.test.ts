@@ -10,6 +10,11 @@ import {
   paceRate,
   paceVerdict,
   PACE_PERCENT,
+  macrosFromGoal,
+  proteinFloor,
+  rateFromCalories,
+  PROTEIN_G_PER_KG,
+  BASE_PROTEIN_G_PER_KG,
   recommendedGoal,
   resolveGoal,
   signedRate,
@@ -17,7 +22,7 @@ import {
 } from '../lib/goals'
 import { bandFor, bmiFrom } from '../lib/bmi'
 import { withTrend } from '../lib/weight'
-import type { WeightEntry } from '../types'
+import { atLeast, atMost, NO_GOAL, type WeightEntry } from '../types'
 
 const NOW = new Date('2026-12-15T12:00:00Z')
 
@@ -319,5 +324,123 @@ describe('healthyWeightRange', () => {
 
   it('has no answer without a height', () => {
     expect(healthyWeightRange(0)).toBeNull()
+  })
+})
+
+describe('proteinFloor', () => {
+  it('anchors on the target rather than the body you are on', () => {
+    // 75 kg target at a medium loss: 2.0 g/kg, whatever the scale says today.
+    const losing = goal({ direction: 'lose', targetKg: 75, pace: 'medium' })
+    expect(proteinFloor(losing, 95)?.grams).toBe(150)
+    expect(proteinFloor(losing, 76)?.grams).toBe(150)
+    expect(proteinFloor(losing, 95)?.anchorKg).toBe(75)
+    expect(proteinFloor(losing, 95)?.anchor).toBe('target')
+  })
+
+  it('rises with the pace of a loss, because that is what puts lean mass at risk', () => {
+    const at = (pace: PushGoal['pace']) =>
+      proteinFloor(goal({ direction: 'lose', targetKg: 75, pace }), 90)!.gPerKg
+    expect(at('mild')).toBeLessThan(at('medium'))
+    expect(at('medium')).toBeLessThan(at('aggressive'))
+    expect(at('aggressive')).toBe(PROTEIN_G_PER_KG.lose.aggressive)
+  })
+
+  it('asks the same of every gaining pace, since a surplus protects on its own', () => {
+    const grams = PACES.map((pace) => proteinFloor(goal({ direction: 'gain', targetKg: 80, pace }), 75)!.grams)
+    expect(new Set(grams).size).toBe(1)
+    expect(grams[0]).toBe(Math.round((80 * BASE_PROTEIN_G_PER_KG) / 5) * 5)
+  })
+
+  it('takes a maintain goal from the weight it holds', () => {
+    const held = proteinFloor(
+      { direction: 'maintain', holdKg: 70, toleranceKg: 1, startKg: 70, startedAt: NOW.toISOString() },
+      95,
+    )
+    expect(held?.gPerKg).toBe(BASE_PROTEIN_G_PER_KG)
+    expect(held?.anchorKg).toBe(70)
+    expect(held?.grams).toBe(110)
+  })
+
+  it('falls back to the current body when a goal names no target, and says which', () => {
+    const openEnded = proteinFloor(goal({ direction: 'lose', targetKg: null, pace: 'medium' }), 90)
+    expect(openEnded?.anchor).toBe('current')
+    expect(openEnded?.anchorKg).toBe(90)
+    expect(openEnded?.grams).toBe(180)
+  })
+
+  it('has nothing to say with neither a target nor a weigh-in', () => {
+    expect(proteinFloor(goal({ targetKg: null }), null)).toBeNull()
+    expect(proteinFloor(goal({ targetKg: 0 }), null)).toBeNull()
+  })
+
+  it('rounds to the nearest five, a floor being no more precise than that', () => {
+    // 74.843 kg (165 lb) at 2.2 is 164.65 g.
+    expect(proteinFloor(goal({ direction: 'lose', targetKg: 74.843, pace: 'aggressive' }))?.grams).toBe(165)
+  })
+})
+
+describe('macrosFromGoal', () => {
+  const losing = goal({ direction: 'lose', targetKg: 75, pace: 'medium' })
+
+  it('writes the bounds the goal implies, and leaves carbs and fat free', () => {
+    const macros = macrosFromGoal(losing, 90, 2600)
+    // 0.5% of 90 kg is -0.45 kg/week, about -495 cal a day against 2,600.
+    expect(macros.calories.max).toBe(2105)
+    expect(macros.calories.min).toBeNull()
+    expect(macros.protein.min).toBe(150)
+    expect(macros.protein.max).toBeNull()
+    expect(macros.carbs).toEqual(NO_GOAL)
+    expect(macros.fat).toEqual(NO_GOAL)
+  })
+
+  it('replaces what was there rather than reconciling with it', () => {
+    // Nothing of the old bounds survives into the generated set.
+    const macros = macrosFromGoal(losing, 90, 2600)
+    expect(macros).toEqual({
+      calories: atMost(2105),
+      protein: atLeast(150),
+      carbs: NO_GOAL,
+      fat: NO_GOAL,
+    })
+  })
+
+  it('still sets protein when there is no maintenance estimate to build calories on', () => {
+    const macros = macrosFromGoal(losing, 90, null)
+    expect(macros.calories).toEqual(NO_GOAL)
+    expect(macros.protein.min).toBe(150)
+  })
+
+  it('asks nothing of energy for a maintain goal, which has no rate to spend', () => {
+    const holding = macrosFromGoal(
+      { direction: 'maintain', holdKg: 70, toleranceKg: 1, startKg: 70, startedAt: NOW.toISOString() },
+      70,
+      2400,
+    )
+    expect(holding.calories.max).toBe(2400)
+    expect(holding.protein.min).toBe(110)
+  })
+
+  it('leaves every bound empty when there is no weigh-in to work from', () => {
+    const macros = macrosFromGoal(goal({ targetKg: null }), null, null)
+    expect(macros).toEqual({ calories: NO_GOAL, protein: NO_GOAL, carbs: NO_GOAL, fat: NO_GOAL })
+  })
+})
+
+describe('rateFromCalories', () => {
+  it('undoes dailyEnergyDelta, so a goal and a typed figure meet in the middle', () => {
+    const rate = -0.45
+    const calories = 2600 + dailyEnergyDelta(rate)
+    expect(rateFromCalories(calories, 2600)).toBeCloseTo(rate, 10)
+  })
+
+  it('reads a surplus as a gain and a deficit as a loss', () => {
+    expect(rateFromCalories(3000, 2833)).toBeGreaterThan(0)
+    expect(rateFromCalories(1879, 2833)).toBeLessThan(0)
+    expect(rateFromCalories(2833, 2833)).toBe(0)
+  })
+
+  it('puts 3,000 cal against a 2,833 maintenance at about a third of a pound a week', () => {
+    // 167 cal a day is 1,169 a week, and a pound is 3,500.
+    expect(rateFromCalories(3000, 2833) * 2.20462).toBeCloseTo(0.33, 2)
   })
 })

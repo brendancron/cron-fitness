@@ -14,6 +14,7 @@ import {
   toDateTimeLocal,
   toDisplay,
   toFeetInches,
+  perWeightUnit,
   weightUnit,
   withTrend,
 } from '../lib/weight'
@@ -36,6 +37,14 @@ describe('unit conversion', () => {
   it('names the unit and formats to one decimal', () => {
     expect(weightUnit('imperial')).toBe('lb')
     expect(weightUnit('metric')).toBe('kg')
+  })
+
+  it('restates a per-kilogram figure per pound, leaving metric alone', () => {
+    expect(perWeightUnit(2.2, 'metric')).toBe(2.2)
+    // The protein coefficients, in the units someone imperial would act on.
+    expect(perWeightUnit(2.2, 'imperial')).toBeCloseTo(1.0, 2)
+    expect(perWeightUnit(1.6, 'imperial')).toBeCloseTo(0.73, 2)
+    expect(perWeightUnit(1.8, 'imperial')).toBeCloseTo(0.82, 2)
     expect(formatWeight(82.5, 'metric')).toBe('82.5 kg')
     expect(formatWeight(82.5, 'imperial')).toBe('181.9 lb')
   })

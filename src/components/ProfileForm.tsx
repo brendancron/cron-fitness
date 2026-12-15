@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import {
+  ACTIVITY_LEVELS,
   FITNESS_FOCUSES,
   PROFILE_COLORS,
+  type ActivityLevel,
   type Body,
   type FitnessFocus,
 } from '../types'
 import { FOCUS_LABELS, initialOf, type ProfileDraft } from '../lib/profiles'
-import { SEX_LABELS, type Sex } from '../lib/tdee'
+import { ACTIVITY, SEX_LABELS, type Sex } from '../lib/tdee'
 import { fromFeetInches, LB_PER_KG, toFeetInches } from '../lib/weight'
 import { FocusIcon } from './FocusIcon'
 
@@ -183,6 +185,22 @@ export function ProfileFields({ draft, onChange, mode }: Props) {
               <span className="hint">cm</span>
             </>
           )}
+        </div>
+
+        <div className="field field-grow">
+          <label htmlFor="profile-activity">Activity</label>
+          <select
+            id="profile-activity"
+            value={draft.body.activity}
+            onChange={(e) => setBody({ activity: e.target.value as ActivityLevel })}
+          >
+            {ACTIVITY_LEVELS.map((key) => (
+              <option key={key} value={key}>
+                {ACTIVITY[key].label} — {ACTIVITY[key].hint}
+              </option>
+            ))}
+          </select>
+          <span className="hint">Scales your maintenance estimate, and the calories a goal asks for</span>
         </div>
 
         {mode === 'create' && (

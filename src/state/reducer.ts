@@ -44,7 +44,8 @@ export type Action =
   | { type: 'profile/update'; profile: Profile }
   | { type: 'profile/remove'; id: string }
   | { type: 'profile/setActive'; id: string }
-  | { type: 'weightGoal/set'; goal: WeightGoal }
+  /** The goal generates the macro bounds, so both land in one transition. */
+  | { type: 'weightGoal/set'; goal: WeightGoal; goals: Goals }
   | { type: 'weightGoal/clear' }
   | { type: 'state/replace'; state: AppState }
   | { type: 'state/reset' }
@@ -315,7 +316,7 @@ export function reducer(state: AppState, action: Action): AppState {
     }
 
     case 'weightGoal/set':
-      return mapActiveProfile(state, (p) => ({ ...p, weightGoal: action.goal }))
+      return mapActiveProfile(state, (p) => ({ ...p, weightGoal: action.goal, goals: action.goals }))
 
     case 'weightGoal/clear':
       return mapActiveProfile(state, (p) => ({ ...p, weightGoal: null }))

@@ -1,10 +1,6 @@
-import { useState } from 'react'
 import { useProfile, useStore } from '../state/useStore'
-import { atLeast, atMost, between, NO_GOAL, type Body, type Goals, type MacroGoal, type MacroKey, type Sex } from '../types'
+import { atLeast, atMost, between, NO_GOAL, type Goals, type MacroGoal, type MacroKey, type WeightGoal } from '../types'
 import {
-  caloriesFromMacros,
-  describeGoal,
-  energySplit,
   goalKind,
   MACRO_KEYS,
   MACRO_LABELS,
@@ -12,44 +8,17 @@ import {
   representativeGrams,
   type GoalKind,
 } from '../lib/macros'
-import { anchorFrom, applyNumbers, GOAL_TEMPLATES, matchingTemplate } from '../lib/goalTemplates'
-import {
-  formatHeight,
-  formatWeight,
-  fromFeetInches,
-  latestEntry,
-  toFeetInches,
-  withTrend,
-} from '../lib/weight'
+import { formatWeight, latestEntry, perWeightUnit, toDisplay, weightUnit, withTrend } from '../lib/weight'
 import { ageFrom } from '../lib/profiles'
-import { EnergySplitBar, MacroTile } from '../components/viz'
+import { Dot } from '../components/viz'
 import { WeightGoalCard } from '../components/WeightGoalCard'
-import { dailyEnergyDelta, resolveGoal } from '../lib/goals'
-import { listSentence, percent } from '../lib/format'
-import {
-  ACTIVITY,
-  LB_PER_KG,
-  OBJECTIVE,
-  SEX_LABELS,
-  suggestedMacros,
-  totalExpenditure,
-  type ActivityLevel,
-  type Objective,
-  type TdeeInput,
-} from '../lib/tdee'
+import { macrosFromGoal, proteinFloor, rateFromCalories, resolveGoal } from '../lib/goals'
+import { totalExpenditure, type TdeeInput } from '../lib/tdee'
 
 /** Stand-ins when a profile has not filled its body details in yet. */
-const TODAY = new Date().toISOString().slice(0, 10)
 const DEFAULT_AGE = 30
 const DEFAULT_WEIGHT_KG = 80
 const DEFAULT_HEIGHT_CM = 180
-
-const KIND_LABELS: Record<GoalKind, string> = {
-  none: 'No target',
-  min: 'At least',
-  max: 'At most',
-  range: 'Between',
-}
 
 const KIND_ORDER: GoalKind[] = ['max', 'min', 'range', 'none']
 
@@ -74,67 +43,96 @@ function sentenceCase(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-function GoalRow({ macro, goal, onChange }: { macro: MacroKey; goal: MacroGoal; onChange: (g: MacroGoal) => void }) {
+/*
+  What the operator control reads, closed. A symbol where one says it exactly
+  and a word where it does not — a lone dash for "no target" would be a riddle,
+  and a clipped "At most" was worse.
+*/
+const BOUND_LABELS: Record<GoalKind, string> = {
+  max: '\u2264',
+  min: '\u2265',
+  range: 'between',
+  none: 'no target',
+}
+
+/**
+ * One macro, read and edited in the same place. The operator sits in front of
+ * the figure so the tile reads as the bound it is — "\u2264 1,879 cal" — rather
+ * than as a number with its meaning parked in a separate column.
+ */
+function MacroBoundTile({
+  macro,
+  goal,
+  note,
+  onChange,
+}: {
+  macro: MacroKey
+  goal: MacroGoal
+  note?: string | null
+  onChange: (g: MacroGoal) => void
+}) {
   const kind = goalKind(goal)
   const unit = MACRO_UNITS[macro]
   const step = macro === 'calories' ? 10 : 5
+  const label = MACRO_LABELS[macro]
+
+  const numberInput = (which: 'min' | 'max', ariaLabel: string) => (
+    <>
+      <label className="sr-only" htmlFor={`bound-${which}-${macro}`}>
+        {ariaLabel}
+      </label>
+      <input
+        id={`bound-${which}-${macro}`}
+        className="bound-value"
+        type="number"
+        min={0}
+        step={step}
+        value={goal[which] ?? 0}
+        onChange={(e) => onChange({ ...goal, [which]: Math.max(0, Number(e.target.value) || 0) })}
+      />
+    </>
+  )
 
   return (
-    <div className="goal-row">
-      <span className="goal-name">{MACRO_LABELS[macro]}</span>
-
-      <label className="sr-only" htmlFor={`kind-${macro}`}>
-        Target type for {MACRO_LABELS[macro]}
-      </label>
-      <select
-        id={`kind-${macro}`}
-        className="input"
-        value={kind}
-        onChange={(e) => onChange(changeKind(goal, e.target.value as GoalKind, FALLBACK[macro]))}
-      >
-        {KIND_ORDER.map((option) => (
-          <option key={option} value={option}>
-            {KIND_LABELS[option]}
-          </option>
-        ))}
-      </select>
-
-      <span className="goal-inputs">
-        {(kind === 'min' || kind === 'range') && (
-          <>
-            <label className="sr-only" htmlFor={`min-${macro}`}>
-              Minimum {MACRO_LABELS[macro]} in {unit}
-            </label>
-            <input
-              id={`min-${macro}`}
-              className="input num-sm"
-              type="number"
-              min={0}
-              step={step}
-              value={goal.min ?? 0}
-              onChange={(e) => onChange({ ...goal, min: Math.max(0, Number(e.target.value) || 0) })}
-            />
-          </>
-        )}
-        {kind === 'range' && <span className="row-meta">to</span>}
-        {(kind === 'max' || kind === 'range') && (
-          <>
-            <label className="sr-only" htmlFor={`max-${macro}`}>
-              Maximum {MACRO_LABELS[macro]} in {unit}
-            </label>
-            <input
-              id={`max-${macro}`}
-              className="input num-sm"
-              type="number"
-              min={0}
-              step={step}
-              value={goal.max ?? 0}
-              onChange={(e) => onChange({ ...goal, max: Math.max(0, Number(e.target.value) || 0) })}
-            />
-          </>
-        )}
-        <span className="row-meta">{kind === 'none' ? 'tracked only' : unit}</span>
+    <div className="tile tile-bound">
+      <span className="tile-label">
+        <Dot macro={macro} />
+        {label}
       </span>
+
+      <div className="bound-edit">
+        <label className="sr-only" htmlFor={`kind-${macro}`}>
+          Target type for {label}
+        </label>
+        <select
+          id={`kind-${macro}`}
+          className="bound-kind"
+          value={kind}
+          onChange={(e) => onChange(changeKind(goal, e.target.value as GoalKind, FALLBACK[macro]))}
+        >
+          {KIND_ORDER.map((option) => (
+            <option key={option} value={option}>
+              {BOUND_LABELS[option]}
+            </option>
+          ))}
+        </select>
+
+        {kind === 'none' ? null : kind === 'range' ? (
+          <>
+            {numberInput('min', `Minimum ${label} in ${unit}`)}
+            <span className="bound-sep">&ndash;</span>
+            {numberInput('max', `Maximum ${label} in ${unit}`)}
+            <span className="unit">{unit}</span>
+          </>
+        ) : (
+          <>
+            {numberInput(kind === 'min' ? 'min' : 'max', `${kind === 'min' ? 'Minimum' : 'Maximum'} ${label} in ${unit}`)}
+            <span className="unit">{unit}</span>
+          </>
+        )}
+      </div>
+
+      {note && <span className="tile-note">{note}</span>}
     </div>
   )
 }
@@ -147,45 +145,22 @@ export function GoalsPage() {
   const setGoals = (next: Goals) => dispatch({ type: 'goals/set', goals: next })
   const setGoal = (macro: MacroKey, goal: MacroGoal) => setGoals({ ...goals, [macro]: goal })
 
-  const grams = {
-    protein: representativeGrams(goals.protein),
-    carbs: representativeGrams(goals.carbs),
-    fat: representativeGrams(goals.fat),
-  }
-  const targeted = Object.values(grams).filter((g) => g !== null).length
-  const untargeted = (['protein', 'carbs', 'fat'] as const).filter((k) => grams[k] === null)
-  const filled = { protein: grams.protein ?? 0, carbs: grams.carbs ?? 0, fat: grams.fat ?? 0 }
-  const implied = caloriesFromMacros(filled)
-  const split = energySplit(filled)
-  const calorieCeiling = goals.calories.max
-
-  /**
-   * Who you are is stored on the profile; how hard you train and what you are
-   * aiming at are what-ifs, so they stay local. Weight likewise: it defaults to
-   * the latest weigh-in and is only held here once deliberately overridden.
-   */
-  const [tuning, setTuning] = useState<{
-    activity: ActivityLevel
-    objective: Objective
-    weightKg: number | null
-  }>({ activity: 'moderate', objective: 'maintain', weightKg: null })
-
-  // The unit preference is shared with the weight tracker, not page-local.
-  const imperial = profile.units === 'imperial'
-  const setImperial = (next: boolean) =>
-    dispatch({ type: 'units/set', units: next ? 'imperial' : 'metric' })
-
+  /*
+    Every figure behind maintenance now comes from the profile and the weight
+    log. The page used to carry its own copy of these as what-ifs, which meant
+    the activity level a goal's calories rested on was page-local and reset to
+    "moderate" on every reload — a goal quietly built on a different body than
+    the one the profile describes.
+  */
   const loggedWeight = latestEntry(profile.weights)
   const age = ageFrom(profile.body.dob)
   const tdee: TdeeInput = {
     sex: profile.body.sex,
     age: age ?? DEFAULT_AGE,
-    weight: tuning.weightKg ?? loggedWeight?.kg ?? DEFAULT_WEIGHT_KG,
+    weight: loggedWeight?.kg ?? DEFAULT_WEIGHT_KG,
     height: profile.body.heightCm ?? DEFAULT_HEIGHT_CM,
-    activity: tuning.activity,
-    objective: tuning.objective,
+    activity: profile.body.activity,
   }
-  const suggestion = suggestedMacros(tdee)
 
   /*
     Maintenance is only passed on when every figure behind it is real. The
@@ -197,52 +172,82 @@ export function GoalsPage() {
   const maintenance = bodyKnown ? totalExpenditure(tdee) : null
 
   /*
-    What the weight goal asks the day to come to. This is the join between the
-    two layers: the goal names a rate, the rate is an energy deficit or
-    surplus, and that lands on top of maintenance as a number of calories.
+    Saving a goal regenerates the bounds from it, here rather than in the
+    reducer, because the calorie figure needs the maintenance estimate and that
+    is assembled on this page from details the goal knows nothing about.
   */
-  const goalRate = profile.weightGoal
+  const buildMacros = (goal: WeightGoal) =>
+    macrosFromGoal(goal, loggedWeight?.kg ?? null, maintenance)
+
+  /*
+    What the calorie bound comes to on the scale. The goal turns a pace into
+    calories; this turns the calories back, so a figure typed by hand is read
+    in the units the goal was expressed in and the two can be compared.
+  */
+  const plannedCalories = representativeGrams(goals.calories)
+  const plannedRate =
+    plannedCalories !== null && maintenance !== null ? rateFromCalories(plannedCalories, maintenance) : null
+
+  const describePace = (rateKgPerWeek: number) => {
+    const perWeek = Math.abs(toDisplay(rateKgPerWeek, profile.units))
+    // Under a rounding's worth a week is not a direction, it is noise.
+    if (perWeek < 0.05) return 'hold your weight'
+    return `${rateKgPerWeek < 0 ? 'lose' : 'gain'} about ${perWeek.toFixed(2)} ${weightUnit(profile.units)} a week`
+  }
+  const paceSentence = plannedRate === null ? '' : describePace(plannedRate)
+
+  const intendedRate = profile.weightGoal
     ? resolveGoal(profile.weightGoal, loggedWeight?.kg ?? null).rateKgPerWeek
     : null
-  const goalCalories =
-    maintenance !== null && goalRate !== null ? maintenance + dailyEnergyDelta(goalRate) : null
+  const intendedNote =
+    plannedRate === null || intendedRate === null
+      ? null
+      : Math.abs(plannedRate - intendedRate) < 0.01
+        ? 'That is the pace your goal asks for.'
+        : `Your goal asks to ${describePace(intendedRate)}.`
 
-  const setBody = (patch: Partial<Body>) =>
-    dispatch({ type: 'profile/update', profile: { ...profile, body: { ...profile.body, ...patch } } })
+  /*
+    Where each generated figure came from, said on the tile itself. A bound with
+    no account of itself reads as arbitrary — which is the whole objection to
+    the hand-typed ones this layer replaced.
 
-  const setWeight = (raw: string) => {
-    const value = Number(raw) || 0
-    setTuning({ ...tuning, weightKg: imperial ? value / LB_PER_KG : value })
+    Rebuilding the goal's macros is how the note knows what the tile is supposed
+    to hold, so an edited figure can state what it departed from rather than
+    quietly dropping the explanation along with the number.
+  */
+  const generated = profile.weightGoal ? buildMacros(profile.weightGoal) : null
+  const floor = profile.weightGoal ? proteinFloor(profile.weightGoal, loggedWeight?.kg ?? null) : null
+
+  const sources: Partial<Record<MacroKey, string>> = {}
+  if (floor !== null) {
+    const anchor = formatWeight(floor.anchorKg, profile.units)
+    // Stated per the reader's own unit of weight: a g/kg figure is no use to
+    // someone whose every other number on this page is in pounds.
+    const density = Number(perWeightUnit(floor.gPerKg, profile.units).toFixed(2))
+    const per = `${density} g per ${weightUnit(profile.units)}`
+    sources.protein =
+      floor.anchor === 'target'
+        ? `${per} of your ${anchor} target`
+        : `${per} of your current ${anchor}`
+  }
+  if (generated !== null && generated.calories.max !== null && maintenance !== null) {
+    const delta = generated.calories.max - maintenance
+    const signed = `${delta > 0 ? '+' : ''}${Math.round(delta).toLocaleString()}`
+    sources.calories = `${signed} a day on a maintenance of ${Math.round(maintenance).toLocaleString()}`
   }
 
-  const shownWeight = imperial ? Math.round(tdee.weight * LB_PER_KG) : Math.round(tdee.weight)
-  // Imperial height is two boxes, so it is edited a part at a time and the whole
-  // re-read from centimeters — which is what normalizes 5'13" to 6'1".
-  const shownFeetInches = toFeetInches(tdee.height)
-  const setHeightPart = (part: 'feet' | 'inches', raw: string) => {
-    const value = Math.max(0, Math.floor(Number(raw) || 0))
-    const next = { ...shownFeetInches, [part]: value }
-    setBody({ heightCm: fromFeetInches(next.feet, next.inches) })
+  const noteFor = (macro: MacroKey): string | null => {
+    const source = sources[macro]
+    if (source === undefined) return null
+    const asks = generated === null ? null : representativeGrams(generated[macro])
+    const held = representativeGrams(goals[macro])
+    // Edited away from the generated figure: name both, so the tile still says
+    // where its number should have come from.
+    if (asks !== null && held !== null && asks !== held) {
+      return `Your goal asks ${asks.toLocaleString()} — ${source}`
+    }
+    return sentenceCase(source)
   }
-
-  const activeTemplate = matchingTemplate(goals)
-
-  /**
-   * The estimate only rewrites the figures inside bounds that already exist, so
-   * applying it never adds a target for a macro left deliberately free.
-   */
-  function applySuggestion() {
-    setGoals(
-      applyNumbers(goals, {
-        calories: suggestion.calories,
-        protein: suggestion.protein,
-        carbs: suggestion.carbs,
-        fat: suggestion.fat,
-      }),
-    )
-  }
-
-  const suggestionTouches = MACRO_KEYS.filter((macro) => goalKind(goals[macro]) !== 'none')
 
   return (
     <>
@@ -269,7 +274,7 @@ export function GoalsPage() {
         units={profile.units}
         points={withTrend(profile.weights)}
         maintenanceCalories={maintenance}
-        onSave={(goal) => dispatch({ type: 'weightGoal/set', goal })}
+        onSave={(goal) => dispatch({ type: 'weightGoal/set', goal, goals: buildMacros(goal) })}
         onClear={() => dispatch({ type: 'weightGoal/clear' })}
       />
 
@@ -284,290 +289,49 @@ export function GoalsPage() {
             <div>
               <h2>Your macro breakdown</h2>
               <p>
-                How the day divides. The calories come from the weight goal above; the split
-                between protein, carbs and fat is yours.
+                Generated from the weight goal above when you set it — the calories its pace
+                asks for, and the protein that pace is worth defending. Adjust anything here
+                afterwards; it is yours once it is written.
               </p>
             </div>
           </div>
-
-          {goalCalories !== null && (
-            <section className="card">
-              <div className="card-head">
-                <h2>Calories from your weight goal</h2>
-              </div>
-              <p className="goal-statement">
-                <strong>{`${Math.round(goalCalories).toLocaleString()} cal a day`}</strong>
-              </p>
-              {calorieCeiling !== null && Math.abs(calorieCeiling - goalCalories) < 1 ? (
-                <p className="hint">Your calorie ceiling matches it.</p>
-              ) : (
-                <>
-                  <p className="hint">
-                    {calorieCeiling === null
-                      ? 'Your calorie ceiling is not set, so nothing is holding the day to this.'
-                      : `Your calorie ceiling is ${Math.round(calorieCeiling).toLocaleString()} cal, which asks for a different rate than the goal does.`}
-                  </p>
-                  <div className="inline form-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => setGoals({ ...goals, calories: atMost(Math.round(goalCalories)) })}
-                    >
-                      Use the goal's figure
-                    </button>
-                  </div>
-                </>
-              )}
-            </section>
-          )}
 
           <div className="tiles">
             {MACRO_KEYS.map((macro) => (
-              <MacroTile key={macro} macro={macro} value={representativeGrams(goals[macro])} goal={goals[macro]} />
+              <MacroBoundTile
+                key={macro}
+                macro={macro}
+                goal={goals[macro]}
+                note={noteFor(macro)}
+                onChange={(g) => setGoal(macro, g)}
+              />
             ))}
           </div>
 
-      <div className="split">
-        <div className="stack" style={{ gap: '1.25rem' }}>
-          <section className="card">
-            <div className="card-head">
-              <h2>Daily bounds</h2>
-            </div>
-            <div className="goal-rows">
-              {MACRO_KEYS.map((macro) => (
-                <GoalRow key={macro} macro={macro} goal={goals[macro]} onChange={(g) => setGoal(macro, g)} />
-              ))}
-            </div>
-
-            <p className="card-sub" style={{ marginTop: '1rem', marginBottom: 0 }}>
-              A macro set to <strong>no target</strong> is still counted and shown everywhere — it just is not judged,
-              and the planner will not try to fill it.
-            </p>
-          </section>
-
-          <section className="card">
-            <div className="card-head">
-              <h2>Energy from your bounds</h2>
-            </div>
-            {/* An untargeted macro has no figure, so a split drawn without it
-                would misstate the diet. Say so instead of plotting a gap. */}
-            {targeted === 3 ? (
-              <>
-                <EnergySplitBar macros={{ ...filled, calories: implied, fiber: 0 }} />
-                <p className="card-sub" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
-                  Taking{' '}
-                  {listSentence(
-                    (['protein', 'carbs', 'fat'] as const).map(
-                      (k) => `${MACRO_LABELS[k].toLowerCase()} ${describeGoal(goals[k], 'g')}`,
-                    ),
-                  )}
-                  , the grams come to {implied.toLocaleString()} cal — {percent(split.protein)} /{' '}
-                  {percent(split.carbs)} / {percent(split.fat)}.
-                  {calorieCeiling !== null && implied > calorieCeiling + 25 && (
-                    <>
-                      {' '}
-                      That is {Math.round(implied - calorieCeiling).toLocaleString()} cal above your calorie ceiling,
-                      so the bounds cannot all be satisfied at once.
-                    </>
-                  )}
-                </p>
-              </>
-            ) : (
-              <p className="card-sub" style={{ marginBottom: 0 }}>
-                {sentenceCase(listSentence(untargeted.map((k) => MACRO_LABELS[k].toLowerCase())))}{' '}
-                {untargeted.length === 1 ? 'has' : 'have'} no target, so there is no split to draw — the bounds you have
-                set account for {implied.toLocaleString()} cal of the day
-                {calorieCeiling !== null && <> out of a ceiling of {calorieCeiling.toLocaleString()}</>}, and the rest is
-                whatever you eat.
-              </p>
-            )}
-          </section>
-
-          <section className="card">
-            <div className="card-head">
-              <h2>Starting points</h2>
-            </div>
-            <p className="card-sub">
-              Different people bound different things. Pick a shape to start from and then adjust any row above — this
-              rewrites which macros have targets, keeping your calorie and protein figures.
-            </p>
-            <div className="stack">
-              {GOAL_TEMPLATES.map((template) => {
-                const isActive = activeTemplate?.id === template.id
-                return (
-                  <button
-                    key={template.id}
-                    type="button"
-                    className={`row-card${isActive ? ' is-selected' : ''}`}
-                    style={{ cursor: 'pointer', textAlign: 'left' }}
-                    aria-pressed={isActive}
-                    onClick={() => setGoals(template.build(anchorFrom(goals, { calories: FALLBACK.calories, protein: FALLBACK.protein })))}
-                  >
-                    <span className="row-main">
-                      <span className="row-title">
-                        {template.name}
-                        {isActive && <span className="tag" style={{ marginLeft: '0.5rem' }}>current</span>}
-                      </span>
-                      <span className="row-meta">{template.description}</span>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-        </div>
-
-        <section className="card">
-          <div className="card-head">
-            <h2>Work out a target</h2>
-          </div>
-          <p className="card-sub">
-            Mifflin-St Jeor resting rate, scaled by activity. An estimate to start from, not a prescription — adjust it
-            against how your weight actually moves over a few weeks.
+          {/*
+            The calorie figure answers for itself. Run the goal's own conversion
+            backwards and a hand-typed ceiling states the pace it implies, so
+            tinkering is checked against the scale rather than against a rule
+            about what you were supposed to have typed.
+          */}
+          <p className="card-sub" style={{ marginTop: '0.75rem' }}>
+            {plannedRate === null
+              ? 'Set a calorie bound, and with your details filled in this will say what it comes to on the scale.'
+              : `At ${plannedCalories!.toLocaleString()} cal a day you would ${paceSentence}.`}
+            {intendedNote && <> {intendedNote}</>}
           </p>
 
-          <div className="inline" style={{ marginBottom: '0.75rem' }}>
-            <button type="button" className="chip" aria-pressed={!imperial} onClick={() => setImperial(false)}>
-              kg / cm
-            </button>
-            <button type="button" className="chip" aria-pressed={imperial} onClick={() => setImperial(true)}>
-              lb / ft in
-            </button>
+          <div className="inline form-actions" style={{ marginTop: '0.75rem' }}>
+            {profile.weightGoal !== null && (
+              <button type="button" className="btn btn-sm" onClick={() => setGoals(buildMacros(profile.weightGoal!))}>
+                Rebuild from my weight goal
+              </button>
+            )}
+            <span className="hint">
+              A macro set to <strong>no target</strong> is still counted and shown everywhere — it just is not judged.
+            </span>
           </div>
 
-          <div className="field-row">
-            <div className="field field-grow">
-              <label htmlFor="tdee-sex">Sex</label>
-              <select id="tdee-sex" value={tdee.sex} onChange={(e) => setBody({ sex: e.target.value as Sex })}>
-                {(Object.keys(SEX_LABELS) as Sex[]).map((key) => (
-                  <option key={key} value={key}>
-                    {SEX_LABELS[key]}
-                  </option>
-                ))}
-              </select>
-              {tdee.sex === 'unspecified' && <span className="hint">Midway between the two the formula fits</span>}
-            </div>
-            <div className="field field-grow">
-              <label htmlFor="tdee-dob">Date of birth</label>
-              <input
-                id="tdee-dob"
-                type="date"
-                max={TODAY}
-                value={profile.body.dob ?? ''}
-                onChange={(e) => setBody({ dob: e.target.value || null })}
-              />
-              <span className="hint">
-                {age === null ? `No date set — estimating at ${DEFAULT_AGE}` : `${age} years old`}
-              </span>
-            </div>
-            <div className="field field-wide">
-              <label htmlFor="tdee-weight">Weight</label>
-              <div className="field-inline">
-                <input id="tdee-weight" type="number" min={0} value={shownWeight} onChange={(e) => setWeight(e.target.value)} />
-                <span aria-hidden="true">{imperial ? 'lb' : 'kg'}</span>
-                {loggedWeight && Math.abs(loggedWeight.kg - tdee.weight) > 0.05 && (
-                  <button type="button" className="btn btn-sm" onClick={() => setTuning({ ...tuning, weightKg: null })}>
-                    Use my latest weigh-in ({formatWeight(loggedWeight.kg, profile.units)})
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className={imperial ? 'field field-wide' : 'field'}>
-              <label htmlFor="tdee-height">Height</label>
-              {imperial ? (
-                <>
-                  <div className="unit-split">
-                    <input
-                      id="tdee-height"
-                      type="number"
-                      min={0}
-                      value={shownFeetInches.feet}
-                      onChange={(e) => setHeightPart('feet', e.target.value)}
-                      aria-label="Height, feet"
-                    />
-                    <span aria-hidden="true">ft</span>
-                    <input
-                      id="tdee-height-in"
-                      type="number"
-                      min={0}
-                      value={shownFeetInches.inches}
-                      onChange={(e) => setHeightPart('inches', e.target.value)}
-                      aria-label="Height, inches"
-                    />
-                    <span aria-hidden="true">in</span>
-                  </div>
-                  <span className="hint">{formatHeight(tdee.height, profile.units)}</span>
-                </>
-              ) : (
-                <>
-                  <input
-                    id="tdee-height"
-                    type="number"
-                    min={0}
-                    value={Math.round(tdee.height)}
-                    onChange={(e) => setBody({ heightCm: Math.max(0, Number(e.target.value) || 0) })}
-                  />
-                  <span className="hint">cm</span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="field" style={{ marginTop: '0.75rem' }}>
-            <label htmlFor="tdee-activity">Activity</label>
-            <select
-              id="tdee-activity"
-              value={tdee.activity}
-              onChange={(e) => setTuning({ ...tuning, activity: e.target.value as ActivityLevel })}
-            >
-              {(Object.keys(ACTIVITY) as ActivityLevel[]).map((key) => (
-                <option key={key} value={key}>
-                  {ACTIVITY[key].label} — {ACTIVITY[key].hint}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field" style={{ marginTop: '0.75rem' }}>
-            <label htmlFor="tdee-objective">Objective</label>
-            <select
-              id="tdee-objective"
-              value={tdee.objective}
-              onChange={(e) => setTuning({ ...tuning, objective: e.target.value as Objective })}
-            >
-              {(Object.keys(OBJECTIVE) as Objective[]).map((key) => (
-                <option key={key} value={key}>
-                  {OBJECTIVE[key].label} — {OBJECTIVE[key].hint}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--grid)' }}>
-            <span className="label">Suggested</span>
-            <p style={{ fontVariantNumeric: 'tabular-nums', marginTop: '0.35rem' }}>
-              <strong style={{ fontSize: '1.25rem' }}>{suggestion.calories.toLocaleString()} cal</strong>
-              <span style={{ color: 'var(--text-secondary)' }}>
-                {' '}
-                · protein {suggestion.protein} g · carbs {suggestion.carbs} g · fat {suggestion.fat} g
-              </span>
-            </p>
-            <p className="card-sub" style={{ marginTop: '0.35rem' }}>
-              Maintenance is about {Math.round(totalExpenditure(tdee)).toLocaleString()} cal. Protein is set from
-              bodyweight and fat held at a quarter of energy; carbs take the remainder.
-            </p>
-            <button type="button" className="btn btn-primary" onClick={applySuggestion} disabled={suggestionTouches.length === 0}>
-              {suggestionTouches.length === 0
-                ? 'Nothing to apply — no bounds set'
-                : `Apply to my ${listSentence(suggestionTouches.map((m) => MACRO_LABELS[m].toLowerCase()))} bounds`}
-            </button>
-            <p className="card-sub" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
-              This changes the figures inside the bounds you already have and adds none — a macro left with no target
-              stays that way.
-            </p>
-          </div>
-        </section>
-      </div>
         </>
       )}
     </>

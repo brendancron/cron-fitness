@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { restingRate, SEX_OFFSET, targetCalories, type Sex, type TdeeInput } from '../lib/tdee'
+import { restingRate, SEX_OFFSET, totalExpenditure, type Sex, type TdeeInput } from '../lib/tdee'
 
 /** 80 kg, 180 cm, 30 years — the figures the Goals page starts from. */
 const BASE: TdeeInput = {
@@ -8,7 +8,6 @@ const BASE: TdeeInput = {
   weight: 80,
   height: 180,
   activity: 'moderate',
-  objective: 'maintain',
 }
 
 const withSex = (sex: Sex): TdeeInput => ({ ...BASE, sex })
@@ -29,7 +28,7 @@ describe('resting rate', () => {
 
   it('keeps the unspecified estimate between the other two', () => {
     const [female, unspecified, male] = (['female', 'unspecified', 'male'] as Sex[]).map((sex) =>
-      targetCalories(withSex(sex)),
+      totalExpenditure(withSex(sex)),
     )
     expect(female).toBeLessThan(unspecified)
     expect(unspecified).toBeLessThan(male)

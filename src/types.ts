@@ -127,15 +127,32 @@ export type Sex = 'male' | 'female' | 'unspecified'
  * The stable facts about a person that the estimators need. Date of birth
  * rather than age, so the figure stays right without anyone editing it.
  */
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'athlete'
+
+/** In order, least to most, which is the order they are offered in. */
+export const ACTIVITY_LEVELS: ActivityLevel[] = ['sedentary', 'light', 'moderate', 'active', 'athlete']
+
 export interface Body {
   sex: Sex
   /** ISO calendar date, `YYYY-MM-DD`. Null until given. */
   dob: string | null
   /** Centimeters — canonical, converted only for display. */
   heightCm: number | null
+  /**
+   * How much the person moves. A stable fact about them like the rest of this,
+   * not a what-if: it was page-local while the Goals page kept its own
+   * estimator, which meant the maintenance a goal was built on reset to
+   * "moderate" on every reload.
+   */
+  activity: ActivityLevel
 }
 
-export const EMPTY_BODY: Body = { sex: 'unspecified', dob: null, heightCm: null }
+export const EMPTY_BODY: Body = {
+  sex: 'unspecified',
+  dob: null,
+  heightCm: null,
+  activity: 'moderate',
+}
 
 /**
  * What someone is here to do. Recorded per profile and shown back to them, but
