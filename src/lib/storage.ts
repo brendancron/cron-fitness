@@ -118,16 +118,33 @@ function normalizeBody(raw: unknown): Body {
 function normalizeWeightGoal(raw: unknown): WeightGoal | null {
   if (!raw || typeof raw !== 'object') return null
   const g = raw as Record<string, unknown>
-  if (g.direction !== 'lose' && g.direction !== 'gain' && g.direction !== 'maintain') return null
   const num = (v: unknown): number | null =>
     typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
+  const base = {
+    startKg: num(g.startKg),
+    startedAt:
+      typeof g.startedAt === 'string' && g.startedAt ? g.startedAt : new Date().toISOString(),
+  }
+
+  // Maintaining reads its middle from `holdKg`, falling back to the `targetKg`
+  // that older saves put it in, from before the kinds were separate shapes.
+  if (g.direction === 'maintain') {
+    return {
+      ...base,
+      direction: 'maintain',
+      holdKg: num(g.holdKg) ?? num(g.targetKg),
+      toleranceKg: num(g.toleranceKg) ?? 1,
+    }
+  }
+
+  if (g.direction !== 'lose' && g.direction !== 'gain') return null
   return {
+    ...base,
     direction: g.direction,
     targetKg: num(g.targetKg),
-    pace: g.pace === 'mild' || g.pace === 'medium' || g.pace === 'aggressive' ? g.pace : null,
-    toleranceKg: num(g.toleranceKg) ?? 1,
-    startKg: num(g.startKg),
-    startedAt: typeof g.startedAt === 'string' && g.startedAt ? g.startedAt : new Date().toISOString(),
+    // A push goal always runs at some pace; an older save without one, or with
+    // a value we no longer recognise, lands on the suggested middle.
+    pace: g.pace === 'mild' || g.pace === 'medium' || g.pace === 'aggressive' ? g.pace : 'medium',
   }
 }
 

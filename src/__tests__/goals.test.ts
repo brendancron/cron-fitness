@@ -13,19 +13,19 @@ import {
   recommendedGoal,
   resolveGoal,
   signedRate,
-  type WeightGoal,
+  type PushGoal,
 } from '../lib/goals'
 import { withTrend } from '../lib/weight'
 import type { WeightEntry } from '../types'
 
 const NOW = new Date('2026-12-15T12:00:00Z')
 
-function goal(patch: Partial<WeightGoal> = {}): WeightGoal {
+/** A push goal to vary. Maintain goals are built inline, being another shape. */
+function goal(patch: Partial<PushGoal> = {}): PushGoal {
   return {
     direction: 'lose',
     targetKg: null,
-    pace: null,
-    toleranceKg: 1,
+    pace: 'medium',
     startKg: null,
     startedAt: NOW.toISOString(),
     ...patch,
@@ -37,8 +37,8 @@ describe('signedRate', () => {
     // 0.5% of 86 kg is 0.43 kg; the same pace on a lighter body is less.
     expect(signedRate({ direction: 'lose', pace: 'medium' }, 86)).toBeCloseTo(-0.43, 5)
     expect(signedRate({ direction: 'gain', pace: 'medium' }, 86)).toBeCloseTo(0.215, 5)
-    expect(signedRate({ direction: 'maintain', pace: 'medium' }, 86)).toBe(0)
-    expect(signedRate({ direction: 'lose', pace: null }, 86)).toBeNull()
+    // Maintaining has no rate to take a sign from, and the type says so: a
+    // maintain goal cannot be passed here at all.
     expect(signedRate({ direction: 'lose', pace: 'medium' }, null)).toBeNull()
   })
 
@@ -84,10 +84,14 @@ describe('resolveGoal', () => {
     expect(r.etaIso?.slice(0, 7)).toBe('2027-03')
   })
 
-  it('calls a destination with neither speed nor deadline underdetermined', () => {
-    // The point of the layer: this cannot produce a plan, and inventing a rate
-    // to paper over it would be making up the person's mind for them.
-    expect(resolveGoal(goal({ targetKg: 80 }), 86, NOW).status).toBe('underdetermined')
+  it('cannot be handed a destination with no pace', () => {
+    // The layer's original worry is now a type error rather than a runtime
+    // state: a push goal carries a pace by construction, so "a target with no
+    // speed" has nowhere to live. What is left is a target with no weigh-in to
+    // measure it from.
+    expect(resolveGoal(goal({ targetKg: 80, pace: 'medium' }), null, NOW).status).toBe(
+      'underdetermined',
+    )
   })
 
   it('accepts a rate with no destination as open-ended', () => {
@@ -112,18 +116,26 @@ describe('resolveGoal', () => {
     ).toBe('achieved')
   })
 
-  it('has no way to stand still once a pace is chosen', () => {
-    // Every pace is a positive share of bodyweight, so a goal cannot be set to
-    // go nowhere. Not choosing one at all is underdetermined, not unreachable,
-    // and only a date already past is truly unreachable.
-    expect(resolveGoal(goal({ targetKg: 80, pace: null }), 86, NOW).status).toBe('underdetermined')
+  it('answers a maintain goal with in or out, not with a projection', () => {
+    // A band is the one goal shape that can be checked today rather than on
+    // arrival, so it reports where you are instead of when you will get there.
+    const hold = { direction: 'maintain' as const, holdKg: 80, toleranceKg: 1, startKg: 80, startedAt: NOW.toISOString() }
+    expect(resolveGoal(hold, 80.5, NOW).status).toBe('holding')
+    expect(resolveGoal(hold, 81, NOW).status).toBe('holding')
+    expect(resolveGoal(hold, 82, NOW).status).toBe('drifted')
+    expect(resolveGoal(hold, 78, NOW).status).toBe('drifted')
+
+    const r = resolveGoal(hold, 82, NOW)
+    expect(r.bandKg).toEqual([79, 81])
+    expect(r.rateKgPerWeek).toBe(0)
+    expect(r.weeks).toBeNull()
+    expect(r.etaIso).toBeNull()
   })
 
-  it('holds a maintain goal at zero rate', () => {
-    const r = resolveGoal(goal({ direction: 'maintain', targetKg: 80 }), 81, NOW)
-    expect(r.status).toBe('resolved')
-    expect(r.rateKgPerWeek).toBe(0)
-    expect(r.remainingKg).toBeCloseTo(-1, 5)
+  it('cannot judge a band without a weight to judge', () => {
+    const hold = { direction: 'maintain' as const, holdKg: 80, toleranceKg: 1, startKg: 80, startedAt: NOW.toISOString() }
+    expect(resolveGoal(hold, null, NOW).status).toBe('underdetermined')
+    expect(resolveGoal({ ...hold, holdKg: null }, 80, NOW).status).toBe('underdetermined')
   })
 })
 

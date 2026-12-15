@@ -120,35 +120,76 @@ describe('pages render without throwing', () => {
       />,
     )
     expect(html).toContain('Weight goal')
-    // The BMI band is offered as a starting point, with its limits stated.
-    expect(html).toContain('A healthy BMI at your height')
-    expect(html).toContain('cannot tell muscle from fat')
+    // The kind comes first, described by what each is made of, because losing
+    // and maintaining do not ask for the same things.
+    expect(html).toContain('Lose weight')
+    expect(html).toContain('Maintain weight')
+    expect(html).toContain('Gain weight')
+    expect(html).toContain('A band to stay inside')
   })
 
-  it('will not turn a bare destination into a calorie figure', () => {
-    // The centre of the layer: without a pace there is no rate, so there is
-    // nothing to hand a plan, and the card says so instead of inventing one.
+  it('will not turn a destination into a calorie figure with no weigh-in', () => {
+    // The centre of the layer: a pace is a share of bodyweight, so with no
+    // reading there is no rate, and the card says so instead of inventing one.
     const html = renderToString(
       <WeightGoalCard
         goal={{
           direction: 'lose',
           targetKg: 80,
-          pace: null,
-          toleranceKg: 1,
+          pace: 'medium',
           startKg: 86,
           startedAt: '2026-12-01T00:00:00.000Z',
         }}
-        currentKg={86}
+        currentKg={null}
+        heightCm={180}
+        units="metric"
+        points={[]}
+        maintenanceCalories={2400}
+        onSave={() => {}}
+        onClear={() => {}}
+      />
+    )
+    expect(html).toContain('a weigh-in is needed')
+    expect(html).not.toContain('asks of a plan')
+  })
+
+  it('reports a maintain goal as a band it is in or out of', () => {
+    const hold = {
+      direction: 'maintain' as const,
+      holdKg: 80,
+      toleranceKg: 1,
+      startKg: 80,
+      startedAt: '2026-12-01T00:00:00.000Z',
+    }
+    const inside = renderToString(
+      <WeightGoalCard
+        goal={hold}
+        currentKg={80.5}
         heightCm={180}
         units="metric"
         points={withTrend(demoWeights())}
         maintenanceCalories={2400}
         onSave={() => {}}
         onClear={() => {}}
-      />,
+      />
     )
-    expect(html).toContain('No pace set')
-    expect(html).not.toContain('asks of a plan')
+    expect(inside).toContain('Inside the band')
+    // A band has nowhere to arrive, so it asks nothing of a calorie plan.
+    expect(inside).not.toContain('asks of a plan')
+
+    const out = renderToString(
+      <WeightGoalCard
+        goal={hold}
+        currentKg={82}
+        heightCm={180}
+        units="metric"
+        points={withTrend(demoWeights())}
+        maintenanceCalories={2400}
+        onSave={() => {}}
+        onClear={() => {}}
+      />
+    )
+    expect(out).toContain('above the band')
   })
 
   it('shows what a paced goal asks of a plan', () => {
@@ -158,7 +199,6 @@ describe('pages render without throwing', () => {
           direction: 'lose',
           targetKg: 80,
           pace: 'medium',
-          toleranceKg: 1,
           startKg: 86,
           startedAt: '2026-12-01T00:00:00.000Z',
         }}
@@ -184,7 +224,13 @@ describe('pages render without throwing', () => {
     // number resting on a default age.
     const html = renderToString(
       <WeightGoalCard
-        goal={null}
+        goal={{
+          direction: 'lose',
+          targetKg: 80,
+          pace: 'medium',
+          startKg: 86,
+          startedAt: '2026-12-01T00:00:00.000Z',
+        }}
         currentKg={86}
         heightCm={180}
         units="metric"
@@ -192,11 +238,12 @@ describe('pages render without throwing', () => {
         maintenanceCalories={null}
         onSave={() => {}}
         onClear={() => {}}
-      />,
+      />
     )
     expect(html).toContain('-473')
-    expect(html).toContain('to see what each one costs a day')
-    expect(html).not.toContain('cal</strong>')
+    expect(html).toContain('against maintenance')
+    // No absolute intake, because there is no honest maintenance to add it to.
+    expect(html).not.toContain('1,927')
   })
 
   it('opens on profile setup when nobody exists yet', () => {

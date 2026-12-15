@@ -176,23 +176,50 @@ export type GoalDirection = 'lose' | 'gain' | 'maintain'
 /** How hard a goal pushes. `medium` is the one suggested. */
 export type Pace = 'mild' | 'medium' | 'aggressive'
 
-export interface WeightGoal {
-  direction: GoalDirection
-  /** Kilograms. Null for an open-ended rate goal with no destination. */
+interface WeightGoalBase {
+  /** Weight when the goal was set, so progress has an origin. */
+  startKg: number | null
+  startedAt: string
+}
+
+/**
+ * Losing and gaining are the same shape: somewhere to get to, and a speed to
+ * get there at.
+ */
+export interface PushGoal extends WeightGoalBase {
+  direction: 'lose' | 'gain'
+  /** Kilograms. Null for an open-ended pace with no destination. */
   targetKg: number | null
   /**
    * How hard to push, as a named share of bodyweight rather than a fixed
    * number of kilos. Stored this way so the rate follows the body down: a
    * pound a week asks more of a lighter person every week it continues.
-   * Null when a date was pinned instead.
    */
-  pace: Pace | null
-  /** Half-width of the band a maintain goal holds, in kg. */
-  toleranceKg: number
-  /** Weight when the goal was set, so progress has an origin. */
-  startKg: number | null
-  startedAt: string
+  pace: Pace
 }
+
+/**
+ * Maintaining is a different shape, not a push with the speed set to zero. It
+ * has no destination to arrive at and no pace to run; it is a band you are
+ * inside or outside of, and the only question it can answer is which.
+ */
+export interface MaintainGoal extends WeightGoalBase {
+  direction: 'maintain'
+  /** The middle of the band. Null until a weight to hold is chosen. */
+  holdKg: number | null
+  /** Half-width of the band, in kg. */
+  toleranceKg: number
+}
+
+/**
+ * The three kinds a weight goal can take.
+ *
+ * A union rather than one struct with nullable fields, because the fields are
+ * genuinely not shared: a maintain goal has no pace to set and a push goal has
+ * no band to sit in. Carried together they were each dead weight in the other
+ * — `toleranceKg` was stored and normalized on every goal and read by nothing.
+ */
+export type WeightGoal = PushGoal | MaintainGoal
 
 export interface Profile {
   id: string

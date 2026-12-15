@@ -1,9 +1,9 @@
-import type { GoalDirection, Pace, WeightGoal } from '../types'
+import type { GoalDirection, MaintainGoal, Pace, PushGoal, WeightGoal } from '../types'
 import type { TrendPoint } from './weight'
 import { changeOver, DAY_MS } from './weight'
 import { BMI_BANDS } from './bmi'
 
-export type { GoalDirection, Pace, WeightGoal }
+export type { GoalDirection, MaintainGoal, Pace, PushGoal, WeightGoal }
 
 /**
  * The goals layer: what a metric is supposed to do, sitting between the
@@ -88,12 +88,17 @@ export function paceRate(
 }
 
 export function signedRate(
-  goal: Pick<WeightGoal, 'direction' | 'pace'>,
+  goal: Pick<PushGoal, 'direction' | 'pace'>,
   bodyKg: number | null,
 ): number | null {
-  if (goal.direction === 'maintain') return 0
-  if (goal.pace === null || bodyKg === null) return null
+  if (bodyKg === null) return null
   return paceRate(goal.pace, goal.direction, bodyKg)
+}
+
+/** The band a maintain goal holds, low to high. */
+export function maintainBand(goal: MaintainGoal): [number, number] | null {
+  if (goal.holdKg === null) return null
+  return [goal.holdKg - goal.toleranceKg, goal.holdKg + goal.toleranceKg]
 }
 
 /**
@@ -105,7 +110,15 @@ export function dailyEnergyDelta(rateKgPerWeek: number): number {
   return (rateKgPerWeek * KCAL_PER_KG) / 7
 }
 
-export type GoalStatus = 'underdetermined' | 'open-ended' | 'resolved' | 'achieved'
+export type GoalStatus =
+  | 'underdetermined'
+  | 'open-ended'
+  | 'resolved'
+  | 'achieved'
+  /** Maintaining, and inside the band. */
+  | 'holding'
+  /** Maintaining, and outside it. */
+  | 'drifted'
 
 export interface GoalResolution {
   status: GoalStatus
@@ -118,6 +131,8 @@ export interface GoalResolution {
   weeks: number | null
   /** ISO timestamp of the projected arrival. */
   etaIso: string | null
+  /** The band a maintain goal holds, low to high. Null for the others. */
+  bandKg: [number, number] | null
 }
 
 const NOTHING: Omit<GoalResolution, 'status' | 'direction'> = {
@@ -126,6 +141,7 @@ const NOTHING: Omit<GoalResolution, 'status' | 'direction'> = {
   remainingKg: null,
   weeks: null,
   etaIso: null,
+  bandKg: null,
 }
 
 /**
@@ -140,19 +156,28 @@ export function resolveGoal(
   currentKg: number | null,
   now: Date = new Date(),
 ): GoalResolution {
-  const { direction, targetKg } = goal
+  const { direction } = goal
   const base = { direction, ...NOTHING }
 
-  if (direction === 'maintain') {
+  if (goal.direction === 'maintain') {
+    const bandKg = maintainBand(goal)
+    if (bandKg === null || currentKg === null) {
+      return { ...base, status: 'underdetermined', targetKg: goal.holdKg, bandKg }
+    }
+    // Inside or outside is the only question a band can answer, and unlike a
+    // target it can be answered today rather than on arrival.
+    const inside = currentKg >= bandKg[0] && currentKg <= bandKg[1]
     return {
       ...base,
-      status: targetKg === null ? 'underdetermined' : 'resolved',
-      targetKg,
+      status: inside ? 'holding' : 'drifted',
+      targetKg: goal.holdKg,
       rateKgPerWeek: 0,
-      remainingKg: targetKg !== null && currentKg !== null ? targetKg - currentKg : null,
+      remainingKg: goal.holdKg === null ? null : goal.holdKg - currentKg,
+      bandKg,
     }
   }
 
+  const { targetKg } = goal
   const rate = signedRate(goal, currentKg)
 
   // A speed with nowhere to be is a legitimate goal; it just never finishes.
@@ -162,7 +187,7 @@ export function resolveGoal(
       : { ...base, status: 'open-ended', rateKgPerWeek: rate }
   }
 
-  if (currentKg === null) {
+  if (currentKg === null || rate === null) {
     return { ...base, status: 'underdetermined', targetKg, rateKgPerWeek: rate }
   }
 
@@ -171,8 +196,6 @@ export function resolveGoal(
   if (arrived) {
     return { ...base, status: 'achieved', targetKg, rateKgPerWeek: rate, remainingKg, weeks: 0 }
   }
-
-  if (rate === null) return { ...base, status: 'underdetermined', targetKg, remainingKg }
 
   // Nothing here can fail to arrive: every pace is a positive share of
   // bodyweight, the sign comes from the direction, and a target already behind

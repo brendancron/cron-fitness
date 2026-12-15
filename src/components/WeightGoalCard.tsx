@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { GoalDirection, Pace, UnitSystem, WeightGoal } from '../types'
+import type { GoalDirection, MaintainGoal, Pace, PushGoal, UnitSystem, WeightGoal } from '../types'
 import type { TrendPoint } from '../lib/weight'
 import {
   dailyEnergyDelta,
@@ -26,14 +26,35 @@ import { signed } from '../lib/format'
 const RECOMP_NOTE =
   'Holding your weight does not mean nothing is changing underneath it. Training hard with enough protein can trade fat for muscle at a steady weight — the scale cannot see that happen, because it reports one number and the two changes cancel inside it. Tracking it would take a measure of composition, which this app does not have yet.'
 
-const DIRECTIONS: { id: GoalDirection; label: string }[] = [
-  { id: 'lose', label: 'Lose' },
-  { id: 'maintain', label: 'Maintain' },
-  { id: 'gain', label: 'Gain' },
+/*
+  The three kinds are described by what they are made of, not by what they
+  sound like, because that is the thing that actually differs. Picking one is
+  the first decision rather than a field inside a form that already assumed a
+  shape.
+*/
+const KINDS: { id: GoalDirection; label: string; blurb: string }[] = [
+  {
+    id: 'lose',
+    label: 'Lose weight',
+    blurb: 'A destination and a pace. The pace is the part a plan is built from.',
+  },
+  {
+    id: 'maintain',
+    label: 'Maintain weight',
+    blurb: 'A band to stay inside. No destination, no pace — only in or out.',
+  },
+  {
+    id: 'gain',
+    label: 'Gain weight',
+    blurb: 'A destination and a pace, held slower so more of it arrives as muscle.',
+  },
 ]
 
 /** How the trend is read back, in days. Long enough to outlast water weight. */
 const OBSERVED_WINDOW = 28
+
+/** Default half-width of a maintain band: a round number in either unit. */
+const defaultTolerance = (units: UnitSystem) => (units === 'imperial' ? fromDisplay(2, units) : 1)
 
 function rateUnit(units: UnitSystem): string {
   return `${weightUnit(units)}/week`
@@ -67,10 +88,9 @@ interface Props {
 /**
  * The goals layer for weight.
  *
- * A goal is a triangle — destination, speed, deadline — of which two are
- * pinned and the third worked out. Only the speed produces a calorie figure,
- * so a destination on its own is reported as incomplete rather than quietly
- * given a pace.
+ * Three kinds of goal, built differently because they are different: losing
+ * and gaining are a destination plus a pace, and maintaining is a band. The
+ * card picks the kind first, then asks only for what that kind is made of.
  */
 export function WeightGoalCard({
   goal,
@@ -83,25 +103,39 @@ export function WeightGoalCard({
   onClear,
 }: Props) {
   const [editing, setEditing] = useState(false)
+  // While creating: which kind is being set up, or null when still choosing.
+  const [kind, setKind] = useState<GoalDirection | null>(null)
+
+  const close = () => {
+    setEditing(false)
+    setKind(null)
+  }
+
+  if (!goal && kind === null) {
+    return <KindChooser heightCm={heightCm} currentKg={currentKg} onPick={setKind} />
+  }
 
   if (!goal || editing) {
     return (
       <GoalForm
         goal={goal}
+        kind={goal?.direction ?? kind ?? 'lose'}
+        onKindChange={setKind}
         currentKg={currentKg}
         heightCm={heightCm}
         units={units}
         maintenanceCalories={maintenanceCalories}
-        onCancel={goal ? () => setEditing(false) : undefined}
+        onBack={goal ? undefined : () => setKind(null)}
+        onCancel={goal ? close : undefined}
         onSave={(next) => {
           onSave(next)
-          setEditing(false)
+          close()
         }}
         onClear={
           goal
             ? () => {
                 onClear()
-                setEditing(false)
+                close()
               }
             : undefined
         }
@@ -109,19 +143,93 @@ export function WeightGoalCard({
     )
   }
 
+  return (
+    <GoalDisplay
+      goal={goal}
+      currentKg={currentKg}
+      units={units}
+      points={points}
+      maintenanceCalories={maintenanceCalories}
+      onEdit={() => setEditing(true)}
+    />
+  )
+}
+
+function KindChooser({
+  heightCm,
+  currentKg,
+  onPick,
+}: {
+  heightCm: number | null
+  currentKg: number | null
+  onPick: (kind: GoalDirection) => void
+}) {
+  const suggestion = recommendedGoal(heightCm, currentKg)
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Weight goal</h2>
+      </div>
+      <p className="card-sub">
+        Pick what you are doing with your weight. Each kind asks for different things, because each
+        is made of different parts.
+      </p>
+      <div className="pace-options" role="group" aria-label="Kind of goal">
+        {KINDS.map((k) => (
+          <button key={k.id} type="button" className="kind-option" onClick={() => onPick(k.id)}>
+            <span className="pace-name">{k.label}</span>
+            <span className="kind-blurb">{k.blurb}</span>
+            {suggestion?.direction === k.id && <span className="kind-flag">suggested</span>}
+          </button>
+        ))}
+      </div>
+      {suggestion && (
+        <p className="hint">The suggestion comes from where your height puts a healthy BMI.</p>
+      )}
+    </section>
+  )
+}
+
+function GoalDisplay({
+  goal,
+  currentKg,
+  units,
+  points,
+  maintenanceCalories,
+  onEdit,
+}: {
+  goal: WeightGoal
+  currentKg: number | null
+  units: UnitSystem
+  points: TrendPoint[]
+  maintenanceCalories: number | null
+  onEdit: () => void
+}) {
   const resolution = resolveGoal(goal, currentKg)
   const intended = resolution.rateKgPerWeek
   const actual = observedRate(points, OBSERVED_WINDOW)
   const verdict =
-    intended !== null && currentKg !== null
+    goal.direction !== 'maintain' && intended !== null && currentKg !== null
       ? paceVerdict(intended, currentKg, goal.direction)
       : null
+
+  // How far past the edge of the band, signed: the distance that matters when
+  // maintaining is to the nearest edge, not to the middle.
+  const band = resolution.bandKg
+  const outside =
+    band === null || currentKg === null
+      ? null
+      : currentKg > band[1]
+        ? currentKg - band[1]
+        : currentKg < band[0]
+          ? currentKg - band[0]
+          : 0
 
   return (
     <section className="card">
       <div className="card-head">
         <h2>Weight goal</h2>
-        <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
+        <button type="button" className="btn btn-sm" onClick={onEdit}>
           Edit goal
         </button>
       </div>
@@ -129,17 +237,21 @@ export function WeightGoalCard({
       <p className="goal-statement">
         {goal.direction === 'maintain' ? (
           <>
-            Hold{' '}
-            <strong>{goal.targetKg !== null ? formatWeight(goal.targetKg, units) : '—'}</strong>
+            Hold <strong>{goal.holdKg !== null ? formatWeight(goal.holdKg, units) : '—'}</strong>
+            {resolution.bandKg && (
+              <>
+                , give or take {formatWeight(goal.toleranceKg, units)}
+              </>
+            )}
           </>
         ) : (
           <>
             {goal.direction === 'lose' ? 'Lose' : 'Gain'} to{' '}
             <strong>
               {goal.targetKg !== null ? formatWeight(goal.targetKg, units) : 'no target'}
-            </strong>
-            {goal.pace && <> at a {PACE_LABELS[goal.direction][goal.pace].toLowerCase()} pace</>}
-            {intended !== null && intended !== 0 && (
+            </strong>{' '}
+            at a {PACE_LABELS[goal.direction][goal.pace].toLowerCase()} pace
+            {intended !== null && (
               <>, {Math.abs(toDisplay(intended, units)).toFixed(2)} {rateUnit(units)}</>
             )}
           </>
@@ -148,30 +260,46 @@ export function WeightGoalCard({
 
       {resolution.status === 'underdetermined' && (
         <p className="hint hint-error">
-          {currentKg === null
-            ? 'A pace is a share of your bodyweight, so a weigh-in is needed before it means anything. Log one and this fills in.'
-            : 'No pace set, so there is nothing to hand a plan. Pick one and the rest follows.'}
+          {goal.direction === 'maintain'
+            ? 'Set a weight to hold, and log a weigh-in, to see whether you are inside the band.'
+            : 'A pace is a share of your bodyweight, so a weigh-in is needed before it means anything. Log one and this fills in.'}
         </p>
       )}
       {resolution.status === 'achieved' && (
         <p className="hint">Target reached. Switch to maintaining to hold it, or set a new one.</p>
       )}
+      {resolution.status === 'holding' && <p className="hint">Inside the band.</p>}
+      {resolution.status === 'drifted' && outside !== null && (
+        <p className="hint hint-error">
+          {`${formatWeight(Math.abs(outside), units)} ${outside > 0 ? 'above' : 'below'} the band.`}
+        </p>
+      )}
       {goal.direction === 'maintain' && <p className="hint">{RECOMP_NOTE}</p>}
 
       <dl className="profile-facts">
-        {resolution.remainingKg !== null && resolution.status !== 'achieved' && (
-          <Fact label="To go">{formatWeight(Math.abs(resolution.remainingKg), units)}</Fact>
+        {resolution.bandKg && (
+          <Fact label="Band">
+            {formatWeight(resolution.bandKg[0], units)} to {formatWeight(resolution.bandKg[1], units)}
+          </Fact>
         )}
+        {currentKg !== null && goal.direction === 'maintain' && (
+          <Fact label="Now">{formatWeight(currentKg, units)}</Fact>
+        )}
+        {goal.direction !== 'maintain' &&
+          resolution.remainingKg !== null &&
+          resolution.status !== 'achieved' && (
+            <Fact label="To go">{formatWeight(Math.abs(resolution.remainingKg), units)}</Fact>
+          )}
         {resolution.weeks !== null && resolution.weeks > 0 && (
           <Fact label="At this pace">
             {resolution.weeks < 1.5 ? 'About a week' : `About ${Math.round(resolution.weeks)} weeks`}
           </Fact>
         )}
         {resolution.etaIso && <Fact label="Arrives">{formatDate(resolution.etaIso)}</Fact>}
-        {verdict && (
+        {verdict && goal.direction !== 'maintain' && (
           <Fact label="Pace">
             <span className="goal-band">
-              {verdict.band === 'beyond' || goal.direction === 'maintain'
+              {verdict.band === 'beyond'
                 ? 'Beyond the usual'
                 : PACE_LABELS[goal.direction][verdict.band]}
             </span>{' '}
@@ -213,7 +341,9 @@ export function WeightGoalCard({
         <h3>Intended against observed</h3>
         <dl className="profile-facts">
           <Fact label="Intended">
-            {intended === null || intended === 0 ? (
+            {goal.direction === 'maintain' ? (
+              'Steady'
+            ) : intended === null ? (
               <span className="hint">No pace set</span>
             ) : (
               `${signed(toDisplay(intended, units), 2)} ${rateUnit(units)}`
@@ -226,15 +356,16 @@ export function WeightGoalCard({
               `${signed(toDisplay(actual, units), 2)} ${rateUnit(units)}`
             )}
           </Fact>
-          {intended !== null && actual !== null && intended !== 0 && (
+          {intended !== null && actual !== null && (
             <Fact label="Difference">
               {`${signed(toDisplay(actual - intended, units), 2)} ${rateUnit(units)}`}
             </Fact>
           )}
         </dl>
         <p className="hint goal-note">
-          The pace is the part of a goal you can check every week. A target tells you nothing until
-          you arrive.
+          {goal.direction === 'maintain'
+            ? 'A band tells you where you are today. The drift tells you where you are heading, which is the part worth catching early.'
+            : 'The pace is the part of a goal you can check every week. A target tells you nothing until you arrive.'}
         </p>
       </div>
     </section>
@@ -243,63 +374,99 @@ export function WeightGoalCard({
 
 interface FormProps {
   goal: WeightGoal | null
+  kind: GoalDirection
+  onKindChange: (kind: GoalDirection) => void
   currentKg: number | null
   heightCm: number | null
   units: UnitSystem
   maintenanceCalories: number | null
   onSave: (goal: WeightGoal) => void
+  onBack?: () => void
   onCancel?: () => void
   onClear?: () => void
 }
 
 function GoalForm({
   goal,
+  kind,
+  onKindChange,
   currentKg,
   heightCm,
   units,
   maintenanceCalories,
   onSave,
+  onBack,
   onCancel,
   onClear,
 }: FormProps) {
   const suggestion = recommendedGoal(heightCm, currentKg)
   const band = heightCm ? healthyWeightRange(heightCm) : null
 
-  const [direction, setDirection] = useState<GoalDirection>(
-    goal?.direction ?? suggestion?.direction ?? 'lose',
-  )
-  const [target, setTarget] = useState(() => {
-    const kg = goal?.targetKg ?? suggestion?.targetKg ?? null
-    return kg === null ? '' : String(Number(toDisplay(kg, units).toFixed(1)))
-  })
-  const [pace, setPace] = useState<Pace>(goal?.pace ?? SUGGESTED_PACE)
+  const [direction, setDirection] = useState<GoalDirection>(kind)
+  const asText = (kg: number | null) =>
+    kg === null ? '' : String(Number(toDisplay(kg, units).toFixed(1)))
 
-  // Recomputed as the target is typed, so the dates move with it.
-  const targetKg = target.trim() ? fromDisplay(Number(target), units) : null
-  const options = paceOptions(direction, Number.isFinite(targetKg as number) ? targetKg : null, currentKg)
+  const [target, setTarget] = useState(() => {
+    if (goal) return asText(goal.direction === 'maintain' ? goal.holdKg : goal.targetKg)
+    if (kind === 'maintain') return asText(currentKg)
+    return asText(suggestion?.targetKg ?? null)
+  })
+  const [pace, setPace] = useState<Pace>(
+    goal && goal.direction !== 'maintain' ? goal.pace : SUGGESTED_PACE,
+  )
+  const [tolerance, setTolerance] = useState(() =>
+    asText(
+      goal && goal.direction === 'maintain' ? goal.toleranceKg : defaultTolerance(units),
+    ),
+  )
+
+  const pick = (next: GoalDirection) => {
+    setDirection(next)
+    onKindChange(next)
+    // Maintaining holds where you are; the others aim somewhere else.
+    if (next === 'maintain') setTarget(asText(currentKg))
+    else if (direction === 'maintain') setTarget(asText(suggestion?.targetKg ?? null))
+  }
+
+  const parsed = target.trim() ? fromDisplay(Number(target), units) : null
+  const valueKg = parsed !== null && Number.isFinite(parsed) ? parsed : null
+  const toleranceKg = tolerance.trim() ? fromDisplay(Number(tolerance), units) : null
+  const options = paceOptions(direction, valueKg, currentKg)
 
   const submit = () => {
-    onSave({
-      direction,
-      targetKg: Number.isFinite(targetKg as number) ? targetKg : null,
-      pace: direction === 'maintain' ? null : pace,
-      toleranceKg: goal?.toleranceKg ?? fromDisplay(2, units),
+    const base = {
       startKg: goal?.startKg ?? currentKg,
       startedAt: goal?.startedAt ?? new Date().toISOString(),
-    })
+    }
+    onSave(
+      direction === 'maintain'
+        ? {
+            ...base,
+            direction: 'maintain',
+            holdKg: valueKg,
+            toleranceKg:
+              toleranceKg !== null && Number.isFinite(toleranceKg) && toleranceKg > 0
+                ? toleranceKg
+                : defaultTolerance(units),
+          }
+        : { ...base, direction, targetKg: valueKg, pace },
+    )
   }
+
+  const kindCopy = KINDS.find((k) => k.id === direction)
 
   return (
     <section className="card">
       <div className="card-head">
-        <h2>{goal ? 'Edit weight goal' : 'Weight goal'}</h2>
+        <h2>{goal ? 'Edit weight goal' : kindCopy?.label}</h2>
+        {onBack && (
+          <button type="button" className="btn btn-sm" onClick={onBack}>
+            Change kind
+          </button>
+        )}
       </div>
 
-      {!goal && (
-        <p className="card-sub">
-          A goal is a destination and a speed. Both start from a suggestion; neither is binding.
-        </p>
-      )}
+      <p className="card-sub">{kindCopy?.blurb}</p>
 
       <form
         onSubmit={(e) => {
@@ -307,25 +474,24 @@ function GoalForm({
           submit()
         }}
       >
-        <div className="field">
-          <span className="label">Direction</span>
-          <div className="chips">
-            {DIRECTIONS.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                className="chip"
-                aria-pressed={direction === d.id}
-                onClick={() => setDirection(d.id)}
-              >
-                {d.label}
-              </button>
-            ))}
+        {goal && (
+          <div className="field">
+            <span className="label">Kind</span>
+            <div className="chips">
+              {KINDS.map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  className="chip"
+                  aria-pressed={direction === k.id}
+                  onClick={() => pick(k.id)}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
           </div>
-          {suggestion && suggestion.direction === direction && (
-            <span className="hint">Suggested from where your height puts a healthy BMI.</span>
-          )}
-        </div>
+        )}
 
         <label className="field">
           <span className="label">
@@ -341,7 +507,7 @@ function GoalForm({
             <span className="hint">
               A healthy BMI at your height is {formatWeight(band[0], units)} to{' '}
               {formatWeight(band[1], units)}
-              {suggestion && suggestion.direction !== 'maintain' && (
+              {direction !== 'maintain' && suggestion && suggestion.direction === direction && (
                 <> — the suggestion is its near edge, the first target that reaches the range</>
               )}
               . BMI cannot tell muscle from fat, so the number is yours to set.
@@ -349,9 +515,27 @@ function GoalForm({
           )}
         </label>
 
-        {direction === 'maintain' && <p className="hint">{RECOMP_NOTE}</p>}
-
-        {direction !== 'maintain' && (
+        {direction === 'maintain' ? (
+          <>
+            <label className="field">
+              <span className="label">Give or take ({weightUnit(units)})</span>
+              <input
+                type="number"
+                step="0.1"
+                value={tolerance}
+                onChange={(e) => setTolerance(e.target.value)}
+              />
+              <span className="hint">
+                {valueKg !== null && toleranceKg !== null && toleranceKg > 0
+                  ? `Anything from ${formatWeight(valueKg - toleranceKg, units)} to ${formatWeight(valueKg + toleranceKg, units)} counts as holding.`
+                  : 'The half-width of the band that counts as holding.'}{' '}
+                Weight swings a few pounds on water alone, so a band stops normal noise reading as
+                failure.
+              </span>
+            </label>
+            <p className="hint">{RECOMP_NOTE}</p>
+          </>
+        ) : (
           <div className="field">
             <span className="label">Pace</span>
             <div className="pace-options" role="group" aria-label="Pace">
@@ -413,3 +597,5 @@ function GoalForm({
     </section>
   )
 }
+
+export type { MaintainGoal, PushGoal }
