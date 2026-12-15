@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { atLeast, atMost, between, NO_GOAL, type Goals, type Ingredient, type Macros, type Meal } from '../types'
 import { budgetFor, hasWorkLeft, rankIngredients, rankMeals } from '../lib/fit'
 import { macrosForQuantity } from '../lib/macros'
-import { plural } from '../lib/format'
+import { sharePercent, plural } from '../lib/format'
 
 /** Calories capped, protein floored, carbs deliberately untargeted. */
 const goals: Goals = {
@@ -206,6 +206,18 @@ describe('rankMeals', () => {
   it('returns nothing when every floor is already cleared', () => {
     const budget = budgetFor(goals, { ...none, protein: 200 })
     expect(rankMeals([shake], ingredientsById, budget)).toEqual([])
+  })
+})
+
+describe('sharePercent', () => {
+  it('keeps a defining figure exact and drops only trailing zeros', () => {
+    // The gentlest gain is 0.125% of bodyweight. At a fixed two places it
+    // prints as 0.13%, which is a different number — and unlike the rate or
+    // the calories beside it, this one is not an estimate.
+    expect(sharePercent(0.125)).toBe('0.125%')
+    expect(sharePercent(0.25)).toBe('0.25%')
+    expect(sharePercent(0.5)).toBe('0.5%')
+    expect(sharePercent(1)).toBe('1%')
   })
 })
 

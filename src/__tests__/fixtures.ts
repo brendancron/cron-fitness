@@ -70,6 +70,7 @@ export function buildDemoState(): AppState {
       carbs: NO_GOAL,
       fat: NO_GOAL,
     },
+    weightGoal: null,
     plans: DEMO_PLANS,
     activePlanId: 'plan_seed_0',
     weights: demoWeights(),

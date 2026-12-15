@@ -3,7 +3,7 @@ import { ageFrom, FOCUS_LABELS, initialOf } from '../lib/profiles'
 import { formatDate, formatHeight } from '../lib/weight'
 import { describeGoal, MACRO_KEYS, MACRO_LABELS, MACRO_UNITS } from '../lib/macros'
 import { plural } from '../lib/format'
-import { SEX_LABELS } from '../lib/tdee'
+import { ACTIVITY, SEX_LABELS } from '../lib/tdee'
 import { FocusIcon } from './FocusIcon'
 import { WeightCard } from './WeightCard'
 
@@ -62,6 +62,7 @@ export function ProfilePage({ onEdit, onOpenWeight }: { onEdit: () => void; onOp
             <Row label="Height">
               {profile.body.heightCm ? formatHeight(profile.body.heightCm, profile.units) : UNSET}
             </Row>
+            <Row label="Activity">{ACTIVITY[profile.body.activity].label}</Row>
             <Row label="Units">{profile.units === 'imperial' ? 'lb / ft in' : 'kg / cm'}</Row>
           </dl>
         </div>
@@ -96,6 +97,7 @@ export function ProfilePage({ onEdit, onOpenWeight }: { onEdit: () => void; onOp
           heightCm={profile.body.heightCm}
           onLogWeight={onOpenWeight}
         />
+
 
         <div className="card">
           <h2>Goals and plans</h2>
