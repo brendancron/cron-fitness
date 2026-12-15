@@ -9,7 +9,7 @@ const byId = (id: string) => GOAL_TEMPLATES.find((t) => t.id === id)!
 
 describe('the shipped default', () => {
   it('bounds calories and protein only, leaving carbs and fat free', () => {
-    const goals = buildSeedState().goals
+    const goals = buildSeedState().profiles[0].goals
     expect(goals.calories).toEqual(atMost(2400))
     expect(goals.protein).toEqual(atLeast(180))
     expect(goals.carbs).toEqual(NO_GOAL)
@@ -17,7 +17,7 @@ describe('the shipped default', () => {
   })
 
   it('is one of the offered starting points', () => {
-    expect(matchingTemplate(buildSeedState().goals)?.id).toBe('energy-protein')
+    expect(matchingTemplate(buildSeedState().profiles[0].goals)?.id).toBe('energy-protein')
   })
 })
 

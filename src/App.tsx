@@ -7,6 +7,8 @@ import { PlanPage } from './pages/PlanPage'
 import { WeightPage } from './pages/WeightPage'
 import { DataMenu } from './components/DataMenu'
 import { ThemeToggle } from './components/ThemeToggle'
+import { ProfileMenu } from './components/ProfileMenu'
+import { useStore } from './state/useStore'
 
 const TABS = [
   { id: 'goals', label: 'Goals', render: () => <GoalsPage /> },
@@ -19,12 +21,20 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id']
 
 export default function App() {
+  return (
+    <StoreProvider>
+      <Shell />
+    </StoreProvider>
+  )
+}
+
+function Shell() {
+  const { profile } = useStore()
   const [tab, setTab] = useState<TabId>('plan')
   const active = TABS.find((t) => t.id === tab) ?? TABS[0]
 
   return (
-    <StoreProvider>
-      <div className="app">
+    <div className="app">
         <header className="topbar">
           <div className="brand">
             <strong>Macro Planner</strong>
@@ -46,10 +56,16 @@ export default function App() {
 
           <ThemeToggle />
           <DataMenu />
+          <ProfileMenu />
         </header>
 
-        <main className="main">{active.render()}</main>
-      </div>
-    </StoreProvider>
+        {/*
+          Keyed by profile: switching people throws away page-local state, so a
+          half-typed weigh-in or a what-if calorie figure never carries across.
+        */}
+        <main className="main" key={profile.id}>
+          {active.render()}
+        </main>
+    </div>
   )
 }

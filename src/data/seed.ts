@@ -1,11 +1,13 @@
 import {
   atLeast,
   atMost,
+  EMPTY_BODY,
   NO_GOAL,
   type AppState,
   type Ingredient,
   type Meal,
   type MealPlan,
+  type Profile,
   type WeightEntry,
 } from '../types'
 
@@ -155,7 +157,13 @@ export function buildSeedState(): AppState {
     },
   ]
 
-  return {
+  // A fresh install is one unnamed person; the avatar menu renames or adds more.
+  const profile: Profile = {
+    id: 'prof_seed_0',
+    name: 'Me',
+    color: 'blue',
+    body: EMPTY_BODY,
+    focuses: [],
     goals: {
       // Bounds, not absolutes, and only on the two things most people want to
       // hold steady. Carbs and fat are counted but left free, so a carb-heavy
@@ -166,11 +174,17 @@ export function buildSeedState(): AppState {
       carbs: NO_GOAL,
       fat: NO_GOAL,
     },
-    ingredients,
-    meals,
     plans,
     activePlanId: 'plan_seed_0',
     weights: buildSeedWeights(),
     units: 'imperial',
+  }
+
+  return {
+    profiles: [profile],
+    activeProfileId: profile.id,
+    // Shared: one person adding a food makes it available to everyone.
+    ingredients,
+    meals,
   }
 }

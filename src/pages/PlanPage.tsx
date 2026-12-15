@@ -150,10 +150,10 @@ function PlanBoard({ plan }: { plan: MealPlan }) {
 }
 
 export function PlanPage() {
-  const { state, dispatch, mealsById, ingredientsById, activePlan } = useStore()
+  const { dispatch, mealsById, ingredientsById, activePlan, profile } = useStore()
   const [newName, setNewName] = useState('')
 
-  const goals = state.goals
+  const goals = profile.goals
   const totals = useMemo(
     () => (activePlan ? macrosForPlan(activePlan, mealsById, ingredientsById) : null),
     [activePlan, mealsById, ingredientsById],
@@ -239,7 +239,7 @@ export function PlanPage() {
       </div>
 
       <div className="chips">
-        {state.plans.map((plan) => (
+        {profile.plans.map((plan) => (
           <button
             key={plan.id}
             type="button"

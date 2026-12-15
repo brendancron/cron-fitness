@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../state/useStore'
-import { atLeast, atMost, between, NO_GOAL, type Goals, type MacroGoal, type MacroKey } from '../types'
+import { atLeast, atMost, between, NO_GOAL, type Body, type Goals, type MacroGoal, type MacroKey, type Sex } from '../types'
 import {
   caloriesFromMacros,
   describeGoal,
@@ -14,6 +14,7 @@ import {
 } from '../lib/macros'
 import { anchorFrom, applyNumbers, GOAL_TEMPLATES, matchingTemplate } from '../lib/goalTemplates'
 import { formatHeight, formatWeight, fromFeetInches, latestEntry, toFeetInches } from '../lib/weight'
+import { ageFrom } from '../lib/profiles'
 import { EnergySplitBar, MacroTile } from '../components/viz'
 import { listSentence, percent } from '../lib/format'
 import {
@@ -25,9 +26,14 @@ import {
   totalExpenditure,
   type ActivityLevel,
   type Objective,
-  type Sex,
   type TdeeInput,
 } from '../lib/tdee'
+
+/** Stand-ins when a profile has not filled its body details in yet. */
+const TODAY = new Date().toISOString().slice(0, 10)
+const DEFAULT_AGE = 30
+const DEFAULT_WEIGHT_KG = 80
+const DEFAULT_HEIGHT_CM = 180
 
 const KIND_LABELS: Record<GoalKind, string> = {
   none: 'No target',
@@ -125,8 +131,8 @@ function GoalRow({ macro, goal, onChange }: { macro: MacroKey; goal: MacroGoal; 
 }
 
 export function GoalsPage() {
-  const { state, dispatch } = useStore()
-  const goals = state.goals
+  const { dispatch, profile } = useStore()
+  const goals = profile.goals
 
   const setGoals = (next: Goals) => dispatch({ type: 'goals/set', goals: next })
   const setGoal = (macro: MacroKey, goal: MacroGoal) => setGoals({ ...goals, [macro]: goal })
@@ -143,25 +149,40 @@ export function GoalsPage() {
   const split = energySplit(filled)
   const calorieCeiling = goals.calories.max
 
-  const [tdee, setTdee] = useState<TdeeInput>({
-    sex: 'male',
-    age: 30,
-    weight: 80,
-    height: 180,
-    activity: 'moderate',
-    objective: 'maintain',
-  })
+  /**
+   * Who you are is stored on the profile; how hard you train and what you are
+   * aiming at are what-ifs, so they stay local. Weight likewise: it defaults to
+   * the latest weigh-in and is only held here once deliberately overridden.
+   */
+  const [tuning, setTuning] = useState<{
+    activity: ActivityLevel
+    objective: Objective
+    weightKg: number | null
+  }>({ activity: 'moderate', objective: 'maintain', weightKg: null })
+
   // The unit preference is shared with the weight tracker, not page-local.
-  const imperial = state.units === 'imperial'
+  const imperial = profile.units === 'imperial'
   const setImperial = (next: boolean) =>
     dispatch({ type: 'units/set', units: next ? 'imperial' : 'metric' })
-  const suggestion = suggestedMacros(tdee)
-  const loggedWeight = latestEntry(state.weights)
 
-  const setTdeeNumber = (key: 'age' | 'weight', raw: string) => {
+  const loggedWeight = latestEntry(profile.weights)
+  const age = ageFrom(profile.body.dob)
+  const tdee: TdeeInput = {
+    sex: profile.body.sex,
+    age: age ?? DEFAULT_AGE,
+    weight: tuning.weightKg ?? loggedWeight?.kg ?? DEFAULT_WEIGHT_KG,
+    height: profile.body.heightCm ?? DEFAULT_HEIGHT_CM,
+    activity: tuning.activity,
+    objective: tuning.objective,
+  }
+  const suggestion = suggestedMacros(tdee)
+
+  const setBody = (patch: Partial<Body>) =>
+    dispatch({ type: 'profile/update', profile: { ...profile, body: { ...profile.body, ...patch } } })
+
+  const setWeight = (raw: string) => {
     const value = Number(raw) || 0
-    if (key === 'weight') setTdee({ ...tdee, weight: imperial ? value / LB_PER_KG : value })
-    else setTdee({ ...tdee, age: Math.max(0, value) })
+    setTuning({ ...tuning, weightKg: imperial ? value / LB_PER_KG : value })
   }
 
   const shownWeight = imperial ? Math.round(tdee.weight * LB_PER_KG) : Math.round(tdee.weight)
@@ -171,7 +192,7 @@ export function GoalsPage() {
   const setHeightPart = (part: 'feet' | 'inches', raw: string) => {
     const value = Math.max(0, Math.floor(Number(raw) || 0))
     const next = { ...shownFeetInches, [part]: value }
-    setTdee({ ...tdee, height: fromFeetInches(next.feet, next.inches) })
+    setBody({ heightCm: fromFeetInches(next.feet, next.inches) })
   }
 
   const activeTemplate = matchingTemplate(goals)
@@ -322,7 +343,7 @@ export function GoalsPage() {
           <div className="field-row">
             <div className="field field-grow">
               <label htmlFor="tdee-sex">Sex</label>
-              <select id="tdee-sex" value={tdee.sex} onChange={(e) => setTdee({ ...tdee, sex: e.target.value as Sex })}>
+              <select id="tdee-sex" value={tdee.sex} onChange={(e) => setBody({ sex: e.target.value as Sex })}>
                 {(Object.keys(SEX_LABELS) as Sex[]).map((key) => (
                   <option key={key} value={key}>
                     {SEX_LABELS[key]}
@@ -331,18 +352,27 @@ export function GoalsPage() {
               </select>
               {tdee.sex === 'unspecified' && <span className="hint">Midway between the two the formula fits</span>}
             </div>
-            <div className="field">
-              <label htmlFor="tdee-age">Age</label>
-              <input id="tdee-age" type="number" min={0} value={tdee.age} onChange={(e) => setTdeeNumber('age', e.target.value)} />
+            <div className="field field-grow">
+              <label htmlFor="tdee-dob">Date of birth</label>
+              <input
+                id="tdee-dob"
+                type="date"
+                max={TODAY}
+                value={profile.body.dob ?? ''}
+                onChange={(e) => setBody({ dob: e.target.value || null })}
+              />
+              <span className="hint">
+                {age === null ? `No date set — estimating at ${DEFAULT_AGE}` : `${age} years old`}
+              </span>
             </div>
             <div className="field field-wide">
               <label htmlFor="tdee-weight">Weight</label>
               <div className="field-inline">
-                <input id="tdee-weight" type="number" min={0} value={shownWeight} onChange={(e) => setTdeeNumber('weight', e.target.value)} />
+                <input id="tdee-weight" type="number" min={0} value={shownWeight} onChange={(e) => setWeight(e.target.value)} />
                 <span aria-hidden="true">{imperial ? 'lb' : 'kg'}</span>
                 {loggedWeight && Math.abs(loggedWeight.kg - tdee.weight) > 0.05 && (
-                  <button type="button" className="btn btn-sm" onClick={() => setTdee({ ...tdee, weight: loggedWeight.kg })}>
-                    Use my latest weigh-in ({formatWeight(loggedWeight.kg, state.units)})
+                  <button type="button" className="btn btn-sm" onClick={() => setTuning({ ...tuning, weightKg: null })}>
+                    Use my latest weigh-in ({formatWeight(loggedWeight.kg, profile.units)})
                   </button>
                 )}
               </div>
@@ -371,7 +401,7 @@ export function GoalsPage() {
                     />
                     <span aria-hidden="true">in</span>
                   </div>
-                  <span className="hint">{formatHeight(tdee.height, state.units)}</span>
+                  <span className="hint">{formatHeight(tdee.height, profile.units)}</span>
                 </>
               ) : (
                 <>
@@ -380,7 +410,7 @@ export function GoalsPage() {
                     type="number"
                     min={0}
                     value={Math.round(tdee.height)}
-                    onChange={(e) => setTdee({ ...tdee, height: Math.max(0, Number(e.target.value) || 0) })}
+                    onChange={(e) => setBody({ heightCm: Math.max(0, Number(e.target.value) || 0) })}
                   />
                   <span className="hint">cm</span>
                 </>
@@ -393,7 +423,7 @@ export function GoalsPage() {
             <select
               id="tdee-activity"
               value={tdee.activity}
-              onChange={(e) => setTdee({ ...tdee, activity: e.target.value as ActivityLevel })}
+              onChange={(e) => setTuning({ ...tuning, activity: e.target.value as ActivityLevel })}
             >
               {(Object.keys(ACTIVITY) as ActivityLevel[]).map((key) => (
                 <option key={key} value={key}>
@@ -408,7 +438,7 @@ export function GoalsPage() {
             <select
               id="tdee-objective"
               value={tdee.objective}
-              onChange={(e) => setTdee({ ...tdee, objective: e.target.value as Objective })}
+              onChange={(e) => setTuning({ ...tuning, objective: e.target.value as Objective })}
             >
               {(Object.keys(OBJECTIVE) as Objective[]).map((key) => (
                 <option key={key} value={key}>

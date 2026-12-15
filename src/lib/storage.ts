@@ -1,15 +1,25 @@
 import {
   atLeast,
   atMost,
+  EMPTY_BODY,
+  FITNESS_FOCUSES,
   NO_GOAL,
+  PROFILE_COLORS,
   type AppState,
+  type Body,
+  type FitnessFocus,
   type Goals,
+  type Ingredient,
   type MacroGoal,
-  type UnitSystem,
+  type Meal,
+  type MealPlan,
+  type Profile,
+  type ProfileColor,
   type WeightEntry,
 } from '../types'
 import { MACRO_KEYS } from './macros'
 import { buildSeedState } from '../data/seed'
+import { id } from './format'
 
 const KEY = 'macro-planner:v1'
 
@@ -45,16 +55,10 @@ function migrateGoals(raw: unknown): Goals | null {
   return null
 }
 
-/** Shallow shape check — enough to reject stale or corrupt saves. */
-function isAppState(value: unknown): value is AppState {
-  if (!value || typeof value !== 'object') return false
-  const s = value as Record<string, unknown>
-  return (
-    migrateGoals(s.goals) !== null &&
-    Array.isArray(s.ingredients) &&
-    Array.isArray(s.meals) &&
-    Array.isArray(s.plans)
-  )
+/** A save written before profiles existed: one person's data, held flat. */
+interface LegacyState {
+  ingredients?: unknown
+  meals?: unknown
 }
 
 function isWeightEntry(value: unknown): value is WeightEntry {
@@ -69,29 +73,117 @@ function isWeightEntry(value: unknown): value is WeightEntry {
   )
 }
 
+/** Has the profiles wrapper — i.e. was written by this version or later. */
+function isAppState(value: unknown): value is AppState {
+  if (!value || typeof value !== 'object') return false
+  const s = value as Record<string, unknown>
+  return Array.isArray(s.profiles) && Array.isArray(s.ingredients) && Array.isArray(s.meals)
+}
+
+/** Flat, pre-profiles, but otherwise a real save worth keeping. */
+function isLegacyState(value: unknown): value is LegacyState {
+  if (!value || typeof value !== 'object') return false
+  const s = value as Record<string, unknown>
+  return (
+    !Array.isArray(s.profiles) &&
+    migrateGoals(s.goals) !== null &&
+    Array.isArray(s.ingredients) &&
+    Array.isArray(s.meals) &&
+    Array.isArray(s.plans)
+  )
+}
+
+function normalizeBody(raw: unknown): Body {
+  if (!raw || typeof raw !== 'object') return EMPTY_BODY
+  const b = raw as Record<string, unknown>
+  const heightCm = typeof b.heightCm === 'number' && Number.isFinite(b.heightCm) && b.heightCm > 0
+  return {
+    sex: b.sex === 'male' || b.sex === 'female' ? b.sex : 'unspecified',
+    dob: typeof b.dob === 'string' && !Number.isNaN(Date.parse(b.dob)) ? b.dob : null,
+    heightCm: heightCm ? (b.heightCm as number) : null,
+  }
+}
+
 /**
- * Fills in anything a save is missing, so a file written by an older version
- * still loads: goals that predate bounds, and the weight log and unit
- * preference that predate the tracker.
+ * Fills in anything a profile is missing, so a save from an older version still
+ * loads: goals that predate bounds, and the body and focuses that predate
+ * profiles. Anything unrecognisable is replaced, never allowed to propagate.
  */
-function normalize(state: AppState): AppState {
-  const migrated = migrateGoals(state.goals)
+function normalizeProfile(raw: unknown, index: number): Profile {
+  const p = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const migrated = migrateGoals(p.goals)
   const goals = Object.fromEntries(
     MACRO_KEYS.map((key) => [key, migrated?.[key] ?? NO_GOAL]),
   ) as Goals
-  const weights = Array.isArray(state.weights) ? state.weights.filter(isWeightEntry) : []
-  // US units are the default, so only an explicit metric preference overrides.
-  const units: UnitSystem = state.units === 'metric' ? 'metric' : 'imperial'
-  return { ...state, goals, weights, units }
+
+  const plans = Array.isArray(p.plans) ? (p.plans as MealPlan[]) : []
+  const activePlanId =
+    typeof p.activePlanId === 'string' && plans.some((plan) => plan.id === p.activePlanId)
+      ? p.activePlanId
+      : (plans[0]?.id ?? null)
+
+  return {
+    id: typeof p.id === 'string' && p.id ? p.id : id('prof'),
+    name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : `Profile ${index + 1}`,
+    color: PROFILE_COLORS.includes(p.color as ProfileColor)
+      ? (p.color as ProfileColor)
+      : PROFILE_COLORS[index % PROFILE_COLORS.length],
+    body: normalizeBody(p.body),
+    focuses: Array.isArray(p.focuses)
+      ? (p.focuses.filter((f) => FITNESS_FOCUSES.includes(f as FitnessFocus)) as FitnessFocus[])
+      : [],
+    goals,
+    plans,
+    weights: Array.isArray(p.weights) ? p.weights.filter(isWeightEntry) : [],
+    activePlanId,
+    // US units are the default, so only an explicit metric preference overrides.
+    units: p.units === 'metric' ? 'metric' : 'imperial',
+  }
+}
+
+/**
+ * A pre-profiles save is one person's data, so it becomes one profile rather
+ * than being thrown away. The pantry and meals rise to the shared top level —
+ * they were already shared in spirit — and everything personal moves inside.
+ */
+function migrateLegacy(raw: LegacyState): AppState {
+  const profile = normalizeProfile({ ...raw, name: 'Me', color: 'blue' }, 0)
+  return {
+    profiles: [profile],
+    activeProfileId: profile.id,
+    ingredients: Array.isArray(raw.ingredients) ? (raw.ingredients as Ingredient[]) : [],
+    meals: Array.isArray(raw.meals) ? (raw.meals as Meal[]) : [],
+  }
+}
+
+function normalize(state: AppState): AppState {
+  const profiles = state.profiles.map(normalizeProfile)
+  // There is always at least one profile; the UI has nowhere to stand without one.
+  const safe = profiles.length > 0 ? profiles : [normalizeProfile({ name: 'Me' }, 0)]
+  const activeProfileId = safe.some((p) => p.id === state.activeProfileId)
+    ? state.activeProfileId
+    : safe[0].id
+
+  return {
+    profiles: safe,
+    activeProfileId,
+    ingredients: Array.isArray(state.ingredients) ? state.ingredients : [],
+    meals: Array.isArray(state.meals) ? state.meals : [],
+  }
+}
+
+/** Reads a save in either shape, upgrading the older one on the way through. */
+function parseState(parsed: unknown): AppState | null {
+  if (isAppState(parsed)) return normalize(parsed)
+  if (isLegacyState(parsed)) return migrateLegacy(parsed)
+  return null
 }
 
 export function loadState(): AppState {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return buildSeedState()
-    const parsed: unknown = JSON.parse(raw)
-    if (!isAppState(parsed)) return buildSeedState()
-    return normalize(parsed)
+    return parseState(JSON.parse(raw)) ?? buildSeedState()
   } catch {
     return buildSeedState()
   }
@@ -120,8 +212,7 @@ export function exportState(state: AppState): string {
 /** Parses a previously exported file, returning null when it is not one. */
 export function importState(json: string): AppState | null {
   try {
-    const parsed: unknown = JSON.parse(json)
-    return isAppState(parsed) ? normalize(parsed) : null
+    return parseState(JSON.parse(json))
   } catch {
     return null
   }

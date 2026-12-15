@@ -1074,3 +1074,253 @@ tfoot td {
   display: flex;
   align-items: flex-end;
 }
+
+/* ---------------------------------------------------------------------------
+   Profiles. One circle per person, colored from a fixed set so two people in
+   the same household stay distinguishable at a glance. Every color below
+   carries white text at 4.5:1 or better in both modes.
+   --------------------------------------------------------------------------- */
+
+.profile-rose {
+  --profile: #c2255c;
+}
+.profile-amber {
+  --profile: #a45200;
+}
+.profile-green {
+  --profile: #2b7a2f;
+}
+.profile-teal {
+  --profile: #0f766e;
+}
+.profile-blue {
+  --profile: #1d6fd0;
+}
+.profile-violet {
+  --profile: #6941c6;
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--profile, var(--series-1));
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.875rem;
+  line-height: 1;
+  user-select: none;
+}
+
+.avatar-sm {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.75rem;
+}
+
+.profile-menu {
+  position: relative;
+}
+
+.profile-trigger {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.profile-trigger:hover .avatar {
+  box-shadow: 0 0 0 3px var(--surface-3);
+}
+
+.profile-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  z-index: 40;
+  min-width: 17rem;
+  padding: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.profile-pop-head {
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: var(--radius-sm);
+}
+
+.profile-row.is-current {
+  background: var(--surface-3);
+}
+
+.profile-pick {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.profile-pick:hover {
+  background: var(--surface-2);
+}
+
+.profile-pick-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profile-pick-text .hint {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-new {
+  margin-top: 0.2rem;
+  justify-content: center;
+}
+
+/* Color picker: the swatch shows the letter it will actually render. */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.swatch {
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--profile);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.swatch.is-picked {
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 2px var(--surface-1) inset;
+}
+
+/* Focus multiselect. Selection is carried by fill, border AND the pressed
+   state — never by color alone. */
+.focus-grid {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+
+.focus-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.focus-chip:hover {
+  background: var(--surface-2);
+}
+
+.focus-chip.is-picked {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 12%, var(--surface-1));
+  font-weight: 600;
+}
+
+.focus-chip.is-picked svg {
+  color: var(--focus);
+}
+
+/* Dialog used for creating and editing a profile. */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2rem 1rem;
+  overflow-y: auto;
+  background: rgba(11, 11, 11, 0.45);
+}
+
+.modal {
+  width: min(34rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  background: var(--surface-1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.modal h2 {
+  margin: 0;
+}
+
+.modal-actions {
+  margin-top: 0.25rem;
+}
+
+.hint-error {
+  color: var(--critical);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
