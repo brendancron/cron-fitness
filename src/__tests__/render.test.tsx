@@ -47,7 +47,11 @@ describe('pages render without throwing', () => {
 
   it('renders the profile overview with what is known about the person', () => {
     const html = render(<ProfilePage onEdit={() => {}} />)
-    expect(html).toContain('About you')
+    // The name is the heading for the body facts, so there is no separate
+    // "About you" above them — the labels are what proves they rendered.
+    expect(html).not.toContain('About you')
+    expect(html).toContain('Date of birth')
+    expect(html).toContain('Height')
     expect(html).toContain('What you are here to do')
     expect(html).toContain('Where you are')
     expect(html).toContain('Your bounds')

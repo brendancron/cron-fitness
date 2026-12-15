@@ -1393,3 +1393,10 @@ td.row-meta {
 .profile-page .focus-chip:hover {
   background: color-mix(in srgb, var(--focus) 12%, var(--surface-1));
 }
+
+/* Body facts sit under the name in the same card, divided but not detached. */
+.profile-facts-joined {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
