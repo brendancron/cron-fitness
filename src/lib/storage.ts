@@ -125,7 +125,6 @@ function normalizeWeightGoal(raw: unknown): WeightGoal | null {
     direction: g.direction,
     targetKg: num(g.targetKg),
     pace: g.pace === 'mild' || g.pace === 'medium' || g.pace === 'aggressive' ? g.pace : null,
-    byDate: typeof g.byDate === 'string' && g.byDate ? g.byDate : null,
     toleranceKg: num(g.toleranceKg) ?? 1,
     startKg: num(g.startKg),
     startedAt: typeof g.startedAt === 'string' && g.startedAt ? g.startedAt : new Date().toISOString(),

@@ -5,9 +5,8 @@ import {
   dailyEnergyDelta,
   healthyWeightRange,
   observedRate,
-  paceRate,
+  paceOptions,
   paceVerdict,
-  PACES,
   recommendedGoal,
   resolveGoal,
   SUGGESTED_PACE,
@@ -135,13 +134,9 @@ export function WeightGoalCard({
 
       {resolution.status === 'underdetermined' && (
         <p className="hint hint-error">
-          A destination on its own cannot produce a plan. Pick a pace, or a date to arrive by, and
-          the other one follows.
-        </p>
-      )}
-      {resolution.status === 'unreachable' && (
-        <p className="hint hint-error">
-          That date has passed. Pick a later one, or choose a pace instead.
+          {currentKg === null
+            ? 'A pace is a share of your bodyweight, so a weigh-in is needed before it means anything. Log one and this fills in.'
+            : 'No pace set, so there is nothing to hand a plan. Pick one and the rest follows.'}
         </p>
       )}
       {resolution.status === 'achieved' && (
@@ -226,8 +221,6 @@ interface FormProps {
   onClear?: () => void
 }
 
-type PaceChoice = Pace | 'date'
-
 function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear }: FormProps) {
   const suggestion = recommendedGoal(heightCm, currentKg)
   const band = heightCm ? healthyWeightRange(heightCm) : null
@@ -239,16 +232,17 @@ function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear 
     const kg = goal?.targetKg ?? suggestion?.targetKg ?? null
     return kg === null ? '' : String(Number(toDisplay(kg, units).toFixed(1)))
   })
-  const [choice, setChoice] = useState<PaceChoice>(goal?.byDate ? 'date' : (goal?.pace ?? SUGGESTED_PACE))
-  const [byDate, setByDate] = useState(goal?.byDate ?? '')
+  const [pace, setPace] = useState<Pace>(goal?.pace ?? SUGGESTED_PACE)
+
+  // Recomputed as the target is typed, so the dates move with it.
+  const targetKg = target.trim() ? fromDisplay(Number(target), units) : null
+  const options = paceOptions(direction, Number.isFinite(targetKg as number) ? targetKg : null, currentKg)
 
   const submit = () => {
-    const targetKg = target.trim() ? fromDisplay(Number(target), units) : null
     onSave({
       direction,
       targetKg: Number.isFinite(targetKg as number) ? targetKg : null,
-      pace: direction === 'maintain' || choice === 'date' ? null : choice,
-      byDate: direction === 'maintain' || choice !== 'date' ? null : byDate || null,
+      pace: direction === 'maintain' ? null : pace,
       toleranceKg: goal?.toleranceKg ?? fromDisplay(2, units),
       startKg: goal?.startKg ?? currentKg,
       startedAt: goal?.startedAt ?? new Date().toISOString(),
@@ -318,49 +312,35 @@ function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear 
         {direction !== 'maintain' && (
           <div className="field">
             <span className="label">Pace</span>
-            <div className="chips chips-wrap">
-              {PACES.map((pace) => {
-                const rate = currentKg ? paceRate(pace, direction, currentKg) : null
-                return (
-                  <button
-                    key={pace}
-                    type="button"
-                    className="chip"
-                    aria-pressed={choice === pace}
-                    onClick={() => setChoice(pace)}
-                  >
-                    {PACE_LABELS[pace]}
-                    {rate !== null && (
-                      <span className="chip-aside">
-                        {Math.abs(toDisplay(rate, units)).toFixed(2)} {rateUnit(units)}
-                      </span>
+            <div className="pace-options" role="group" aria-label="Pace">
+              {options.map((option) => (
+                <button
+                  key={option.pace}
+                  type="button"
+                  className="pace-option"
+                  aria-pressed={pace === option.pace}
+                  onClick={() => setPace(option.pace)}
+                >
+                  <span className="pace-name">
+                    {PACE_LABELS[option.pace]}
+                    {option.pace === SUGGESTED_PACE && (
+                      <span className="pace-suggested">suggested</span>
                     )}
-                    {pace === SUGGESTED_PACE && <span className="chip-aside">suggested</span>}
-                  </button>
-                )
-              })}
-              <button
-                type="button"
-                className="chip"
-                aria-pressed={choice === 'date'}
-                onClick={() => setChoice('date')}
-              >
-                By a date
-              </button>
+                  </span>
+                  <span className="pace-rate">
+                    {Math.abs(toDisplay(option.rateKgPerWeek, units)).toFixed(2)} {rateUnit(units)}
+                  </span>
+                  <span className="pace-eta">
+                    {option.etaIso ? `done ${formatDate(option.etaIso)}` : 'no end date'}
+                  </span>
+                </button>
+              ))}
             </div>
             <span className="hint">
               Each pace is a share of bodyweight a week, so it eases as you approach the target
-              rather than asking more of a lighter body.
+              rather than asking more of a lighter body. Pick the one whose finish date suits.
             </span>
           </div>
-        )}
-
-        {direction !== 'maintain' && choice === 'date' && (
-          <label className="field">
-            <span className="label">Arrive by</span>
-            <input type="date" value={byDate} onChange={(e) => setByDate(e.target.value)} />
-            <span className="hint">The pace you need is worked out from this.</span>
-          </label>
         )}
 
         <div className="inline form-actions">

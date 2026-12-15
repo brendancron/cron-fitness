@@ -187,8 +187,6 @@ export interface WeightGoal {
    * Null when a date was pinned instead.
    */
   pace: Pace | null
-  /** ISO date to arrive by, pinned instead of a rate. */
-  byDate: string | null
   /** Half-width of the band a maintain goal holds, in kg. */
   toleranceKg: number
   /** Weight when the goal was set, so progress has an origin. */

@@ -125,15 +125,14 @@ describe('pages render without throwing', () => {
   })
 
   it('will not turn a bare destination into a calorie figure', () => {
-    // The centre of the layer: a target with no rate and no date cannot
-    // produce a plan, and the card says so instead of inventing a pace.
+    // The centre of the layer: without a pace there is no rate, so there is
+    // nothing to hand a plan, and the card says so instead of inventing one.
     const html = renderToString(
       <WeightGoalCard
         goal={{
           direction: 'lose',
           targetKg: 80,
           pace: null,
-          byDate: null,
           toleranceKg: 1,
           startKg: 86,
           startedAt: '2026-12-01T00:00:00.000Z',
@@ -146,7 +145,7 @@ describe('pages render without throwing', () => {
         onClear={() => {}}
       />,
     )
-    expect(html).toContain('cannot produce a plan')
+    expect(html).toContain('No pace set')
     expect(html).not.toContain('asks of a plan')
   })
 
@@ -157,7 +156,6 @@ describe('pages render without throwing', () => {
           direction: 'lose',
           targetKg: 80,
           pace: 'medium',
-          byDate: null,
           toleranceKg: 1,
           startKg: 86,
           startedAt: '2026-12-01T00:00:00.000Z',

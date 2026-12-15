@@ -76,12 +76,7 @@ export function dailyEnergyDelta(rateKgPerWeek: number): number {
   return (rateKgPerWeek * KCAL_PER_KG) / 7
 }
 
-export type GoalStatus =
-  | 'underdetermined'
-  | 'open-ended'
-  | 'resolved'
-  | 'achieved'
-  | 'unreachable'
+export type GoalStatus = 'underdetermined' | 'open-ended' | 'resolved' | 'achieved'
 
 export interface GoalResolution {
   status: GoalStatus
@@ -105,18 +100,18 @@ const NOTHING: Omit<GoalResolution, 'status' | 'direction'> = {
 }
 
 /**
- * Fills in the corner of the triangle the person left open.
+ * What a goal works out to against the weight on the scale today.
  *
- * `underdetermined` is a real answer, not a failure: a destination with
- * neither a speed nor a deadline cannot produce a plan, and the app should say
- * so rather than invent a rate.
+ * `underdetermined` is a real answer rather than a failure: a pace is a share
+ * of bodyweight, so without a reading there is no rate to state and nothing to
+ * hand a plan. Saying so beats inventing a number.
  */
 export function resolveGoal(
   goal: WeightGoal,
   currentKg: number | null,
   now: Date = new Date(),
 ): GoalResolution {
-  const { direction, targetKg, byDate } = goal
+  const { direction, targetKg } = goal
   const base = { direction, ...NOTHING }
 
   if (direction === 'maintain') {
@@ -146,23 +141,6 @@ export function resolveGoal(
   const arrived = direction === 'lose' ? remainingKg >= 0 : remainingKg <= 0
   if (arrived) {
     return { ...base, status: 'achieved', targetKg, rateKgPerWeek: rate, remainingKg, weeks: 0 }
-  }
-
-  // A date pinned instead of a rate: the rate is whatever arriving demands.
-  if (rate === null && byDate) {
-    const weeks = (new Date(`${byDate}T00:00:00`).getTime() - now.getTime()) / WEEK_MS
-    if (!Number.isFinite(weeks) || weeks <= 0) {
-      return { ...base, status: 'unreachable', targetKg, remainingKg }
-    }
-    return {
-      ...base,
-      status: 'resolved',
-      targetKg,
-      rateKgPerWeek: remainingKg / weeks,
-      remainingKg,
-      weeks,
-      etaIso: new Date(`${byDate}T00:00:00`).toISOString(),
-    }
   }
 
   if (rate === null) return { ...base, status: 'underdetermined', targetKg, remainingKg }
@@ -229,6 +207,47 @@ export function paceVerdict(
  * suggests holding where you are. A suggestion in every case: BMI cannot tell
  * muscle from fat, so the number a person settles on is theirs.
  */
+export interface PaceOption {
+  pace: Pace
+  /** Signed kilograms a week at this pace, for this body. */
+  rateKgPerWeek: number
+  weeks: number | null
+  etaIso: string | null
+}
+
+/**
+ * Every pace side by side, each with the date it would finish on.
+ *
+ * This is how a deadline is chosen now: instead of naming a date and being
+ * handed whatever rate it demands — which can quietly be a rate nobody should
+ * attempt — you see the three honest paces and pick the date that comes with
+ * one.
+ */
+export function paceOptions(
+  direction: GoalDirection,
+  targetKg: number | null,
+  currentKg: number | null,
+  now: Date = new Date(),
+): PaceOption[] {
+  if (direction === 'maintain' || currentKg === null) return []
+  return PACES.map((pace) => {
+    const rateKgPerWeek = paceRate(pace, direction, currentKg) as number
+    if (targetKg === null) return { pace, rateKgPerWeek, weeks: null, etaIso: null }
+    const remaining = targetKg - currentKg
+    const arrived = direction === 'lose' ? remaining >= 0 : remaining <= 0
+    if (arrived || Math.sign(remaining) !== Math.sign(rateKgPerWeek)) {
+      return { pace, rateKgPerWeek, weeks: null, etaIso: null }
+    }
+    const weeks = remaining / rateKgPerWeek
+    return {
+      pace,
+      rateKgPerWeek,
+      weeks,
+      etaIso: new Date(now.getTime() + weeks * WEEK_MS).toISOString(),
+    }
+  })
+}
+
 export function recommendedGoal(
   heightCm: number | null,
   currentKg: number | null,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   dailyEnergyDelta,
+  paceOptions,
   healthyWeightRange,
   observedRate,
   paceRate,
@@ -21,7 +22,6 @@ function goal(patch: Partial<WeightGoal> = {}): WeightGoal {
     direction: 'lose',
     targetKg: null,
     pace: null,
-    byDate: null,
     toleranceKg: 1,
     startKg: null,
     startedAt: NOW.toISOString(),
@@ -81,13 +81,6 @@ describe('resolveGoal', () => {
     expect(r.etaIso?.slice(0, 7)).toBe('2027-03')
   })
 
-  it('derives the rate from a target and a date', () => {
-    const r = resolveGoal(goal({ targetKg: 80, byDate: '2027-03-09' }), 86, NOW)
-    expect(r.status).toBe('resolved')
-    // Six kilos over the same twelve weeks is the same half-kilo a week.
-    expect(r.rateKgPerWeek).toBeCloseTo(-0.5, 1)
-  })
-
   it('calls a destination with neither speed nor deadline underdetermined', () => {
     // The point of the layer: this cannot produce a plan, and inventing a rate
     // to paper over it would be making up the person's mind for them.
@@ -123,17 +116,41 @@ describe('resolveGoal', () => {
     expect(resolveGoal(goal({ targetKg: 80, pace: null }), 86, NOW).status).toBe('underdetermined')
   })
 
-  it('treats a deadline in the past as unreachable', () => {
-    expect(resolveGoal(goal({ targetKg: 80, byDate: '2026-01-01' }), 86, NOW).status).toBe(
-      'unreachable',
-    )
-  })
-
   it('holds a maintain goal at zero rate', () => {
     const r = resolveGoal(goal({ direction: 'maintain', targetKg: 80 }), 81, NOW)
     expect(r.status).toBe('resolved')
     expect(r.rateKgPerWeek).toBe(0)
     expect(r.remainingKg).toBeCloseTo(-1, 5)
+  })
+})
+
+describe('paceOptions', () => {
+  it('gives every pace a finish date, so the date is what you choose by', () => {
+    const options = paceOptions('lose', 80, 86, NOW)
+    expect(options.map((o) => o.pace)).toEqual(['mild', 'medium', 'aggressive'])
+    options.forEach((o) => expect(o.etaIso).toBeTruthy())
+    // Faster means sooner, which is the whole point of showing them together.
+    const weeks = options.map((o) => o.weeks!)
+    expect(weeks[0]).toBeGreaterThan(weeks[1])
+    expect(weeks[1]).toBeGreaterThan(weeks[2])
+  })
+
+  it('still gives rates when there is no target, just no dates', () => {
+    const options = paceOptions('lose', null, 86, NOW)
+    expect(options).toHaveLength(3)
+    options.forEach((o) => {
+      expect(o.rateKgPerWeek).toBeLessThan(0)
+      expect(o.etaIso).toBeNull()
+    })
+  })
+
+  it('offers nothing to maintain, or without a weight to work from', () => {
+    expect(paceOptions('maintain', 80, 86, NOW)).toEqual([])
+    expect(paceOptions('lose', 80, null, NOW)).toEqual([])
+  })
+
+  it('has no date for a target already behind you', () => {
+    expect(paceOptions('lose', 90, 86, NOW).every((o) => o.etaIso === null)).toBe(true)
   })
 })
 

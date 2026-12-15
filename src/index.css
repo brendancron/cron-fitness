@@ -1640,3 +1640,70 @@ td.row-meta {
   font-weight: 400;
   opacity: 0.75;
 }
+
+/*
+  Pace options as rows rather than chips: each carries a rate and the date it
+  finishes on, which is how a deadline is chosen here — you pick the pace whose
+  finish date suits, instead of naming a date and being handed whatever rate it
+  demands.
+*/
+.pace-options {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.pace-option {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) auto auto;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.pace-option:hover {
+  border-color: var(--border-strong);
+}
+
+.pace-option[aria-pressed='true'] {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
+
+.pace-name {
+  font-weight: 600;
+}
+
+.pace-suggested {
+  margin-left: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pace-rate {
+  font-variant-numeric: tabular-nums;
+}
+
+.pace-eta {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 34rem) {
+  .pace-option {
+    grid-template-columns: 1fr auto;
+  }
+
+  .pace-eta {
+    grid-column: 1 / -1;
+  }
+}
