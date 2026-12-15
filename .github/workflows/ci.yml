@@ -1,0 +1,45 @@
+name: CI
+
+# Pull requests only: pushes to main are already checked by the deploy
+# workflow, which runs the same steps before it publishes. Splitting them
+# this way means a merge is verified once, not twice.
+on:
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to a branch makes the run in flight irrelevant.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # Every check runs even after one fails, so a single push reports all
+      # the problems rather than revealing them one at a time.
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: npm run lint
+
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: npm run typecheck
+
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: npm test
+
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: npm run build
