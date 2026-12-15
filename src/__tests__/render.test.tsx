@@ -46,15 +46,20 @@ describe('pages render without throwing', () => {
   })
 
   it('renders the profile overview with what is known about the person', () => {
-    const html = render(<ProfilePage onEdit={() => {}} />)
+    const html = render(<ProfilePage onEdit={() => {}} onOpenWeight={() => {}} />)
     // The name is the heading for the body facts, so there is no separate
     // "About you" above them — the labels are what proves they rendered.
     expect(html).not.toContain('About you')
     expect(html).toContain('Date of birth')
     expect(html).toContain('Height')
     expect(html).toContain('What you are here to do')
-    expect(html).toContain('Where you are')
-    expect(html).toContain('Your bounds')
+    // Weight is the first tracked metric, and the demo profile has history,
+    // so the card shows a chart rather than its empty state.
+    expect(html).toContain('Weight')
+    expect(html).toContain('30-day change')
+    expect(html).toContain('<svg')
+    expect(html).not.toContain('The chart starts with your first weigh-in')
+    expect(html).toContain('Goals and plans')
     // The demo profile logs weigh-ins but has no body details filled in.
     expect(html).toContain('Not set')
   })

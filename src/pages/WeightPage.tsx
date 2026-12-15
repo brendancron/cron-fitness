@@ -10,11 +10,10 @@ import {
   toDateTimeLocal,
   toDisplay,
   weightUnit,
+  TREND_WINDOW,
   withTrend,
 } from '../lib/weight'
 import { WeightChart } from '../components/WeightChart'
-
-const TREND_WINDOW = 7
 
 const RANGES = [
   { id: '30', label: '30 days', days: 30 },
