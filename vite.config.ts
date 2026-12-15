@@ -5,6 +5,6 @@ import { defineConfig } from 'vite'
 export default defineConfig(({ command }) => ({
   // Pages serves the site from /<repo>/, not the domain root — but the dev
   // server should stay at /, so this applies to builds only.
-  base: command === 'build' ? '/macro-planner/' : '/',
+  base: command === 'build' ? '/cron-fitness/' : '/',
   plugins: [react()],
 }))
