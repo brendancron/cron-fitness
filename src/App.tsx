@@ -8,7 +8,7 @@ import { WeightPage } from './pages/WeightPage'
 import { DataMenu } from './components/DataMenu'
 import { ThemeToggle } from './components/ThemeToggle'
 import { ProfileMenu } from './components/ProfileMenu'
-import { Onboarding } from './components/Onboarding'
+import { ProfilePage } from './components/ProfilePage'
 import { useProfile, useStore } from './state/useStore'
 
 const TABS = [
@@ -29,16 +29,27 @@ export default function App() {
   )
 }
 
+/** Which profile the editor page is open on, if any. */
+type Editor = { kind: 'create' } | { kind: 'edit'; id: string }
+
 /** Nobody created yet means there is nothing to show but setup. */
 function Root() {
   const { profile } = useStore()
-  return profile ? <Shell /> : <Onboarding />
+  // Standalone and uncancellable: there is no app behind it to return to.
+  if (!profile) return <ProfilePage variant="first-run" onClose={() => {}} />
+  return <Shell />
 }
 
 function Shell() {
   const profile = useProfile()
   const [tab, setTab] = useState<TabId>('plan')
+  const [editor, setEditor] = useState<Editor | null>(null)
   const active = TABS.find((t) => t.id === tab) ?? TABS[0]
+
+  const openTab = (id: TabId) => {
+    setEditor(null)
+    setTab(id)
+  }
 
   return (
     <div className="app">
@@ -53,8 +64,8 @@ function Shell() {
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id)}
-                aria-current={t.id === tab ? 'page' : undefined}
+                onClick={() => openTab(t.id)}
+                aria-current={t.id === tab && !editor ? 'page' : undefined}
               >
                 {t.label}
               </button>
@@ -63,15 +74,26 @@ function Shell() {
 
           <ThemeToggle />
           <DataMenu />
-          <ProfileMenu />
+          <ProfileMenu
+            onCreate={() => setEditor({ kind: 'create' })}
+            onEdit={(id) => setEditor({ kind: 'edit', id })}
+          />
         </header>
 
         {/*
           Keyed by profile: switching people throws away page-local state, so a
           half-typed weigh-in or a what-if calorie figure never carries across.
         */}
-        <main className="main" key={profile.id}>
-          {active.render()}
+        <main className="main" key={editor ? 'editor' : profile.id}>
+          {editor ? (
+            <ProfilePage
+              variant={editor.kind}
+              profileId={editor.kind === 'edit' ? editor.id : undefined}
+              onClose={() => setEditor(null)}
+            />
+          ) : (
+            active.render()
+          )}
         </main>
     </div>
   )

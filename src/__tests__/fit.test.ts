@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { atLeast, atMost, between, NO_GOAL, type Goals, type Ingredient, type Macros, type Meal } from '../types'
 import { budgetFor, hasWorkLeft, rankIngredients, rankMeals } from '../lib/fit'
 import { macrosForQuantity } from '../lib/macros'
+import { plural } from '../lib/format'
 
 /** Calories capped, protein floored, carbs deliberately untargeted. */
 const goals: Goals = {
@@ -205,5 +206,18 @@ describe('rankMeals', () => {
   it('returns nothing when every floor is already cleared', () => {
     const budget = budgetFor(goals, { ...none, protein: 200 })
     expect(rankMeals([shake], ingredientsById, budget)).toEqual([])
+  })
+})
+
+describe('plural', () => {
+  it('keeps a count of one singular', () => {
+    expect(plural(1, 'weigh-in')).toBe('1 weigh-in')
+    expect(plural(0, 'weigh-in')).toBe('0 weigh-ins')
+    expect(plural(2, 'weigh-in')).toBe('2 weigh-ins')
+  })
+
+  it('takes an irregular plural', () => {
+    expect(plural(1, 'entry', 'entries')).toBe('1 entry')
+    expect(plural(3, 'entry', 'entries')).toBe('3 entries')
   })
 })

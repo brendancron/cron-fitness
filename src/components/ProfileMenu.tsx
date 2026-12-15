@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useProfile, useStore } from '../state/useStore'
-import { ageFrom, FOCUS_LABELS, initialOf, suggestColor } from '../lib/profiles'
+import { ageFrom, FOCUS_LABELS, initialOf } from '../lib/profiles'
 import { formatWeight, latestEntry } from '../lib/weight'
 import { listSentence } from '../lib/format'
 import type { Profile } from '../types'
-import { ProfileFields } from './ProfileForm'
-import { draftFrom, emptyDraft, type ProfileDraft } from '../lib/profiles'
 
 function Avatar({ profile, size }: { profile: Profile; size?: 'sm' }) {
   return (
@@ -28,12 +26,15 @@ function summarize(profile: Profile): string {
   return bits.join(' · ')
 }
 
-export function ProfileMenu() {
+interface Props {
+  onCreate: () => void
+  onEdit: (id: string) => void
+}
+
+export function ProfileMenu({ onCreate, onEdit }: Props) {
   const { state, dispatch } = useStore()
   const profile = useProfile()
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<ProfileDraft | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
   // Close on an outside click or Escape, the way a menu is expected to behave.
@@ -53,60 +54,9 @@ export function ProfileMenu() {
     }
   }, [open])
 
-  const startCreate = () => {
-    setEditingId(null)
-    setDraft(emptyDraft(suggestColor(state.profiles), profile.units))
+  const go = (fn: () => void) => {
     setOpen(false)
-  }
-
-  const startEdit = (target: Profile) => {
-    setEditingId(target.id)
-    setDraft(draftFrom(target, null))
-    setOpen(false)
-  }
-
-  const close = () => {
-    setDraft(null)
-    setEditingId(null)
-  }
-
-  const submit = () => {
-    if (!draft || !draft.name.trim()) return
-    if (editingId) {
-      const target = state.profiles.find((p) => p.id === editingId)
-      if (!target) return
-      dispatch({
-        type: 'profile/update',
-        profile: {
-          ...target,
-          name: draft.name.trim(),
-          color: draft.color,
-          body: draft.body,
-          focuses: draft.focuses,
-          units: draft.units,
-        },
-      })
-    } else {
-      dispatch({
-        type: 'profile/add',
-        input: {
-          name: draft.name,
-          color: draft.color,
-          body: draft.body,
-          focuses: draft.focuses,
-          units: draft.units,
-        },
-        startWeightKg: draft.startWeightKg ?? undefined,
-      })
-    }
-    close()
-  }
-
-  const remove = (target: Profile) => {
-    const ok = window.confirm(
-      `Delete ${target.name}? Their goals, plans and ${target.weights.length} weigh-ins go with them. This cannot be undone.`,
-    )
-    if (ok) dispatch({ type: 'profile/remove', id: target.id })
+    fn()
   }
 
   return (
@@ -133,10 +83,7 @@ export function ProfileMenu() {
                 role="menuitemradio"
                 aria-checked={p.id === profile.id}
                 className="profile-pick"
-                onClick={() => {
-                  dispatch({ type: 'profile/setActive', id: p.id })
-                  setOpen(false)
-                }}
+                onClick={() => go(() => dispatch({ type: 'profile/setActive', id: p.id }))}
               >
                 <Avatar profile={p} size="sm" />
                 <span className="profile-pick-text">
@@ -144,53 +91,15 @@ export function ProfileMenu() {
                   {summarize(p) && <span className="hint">{summarize(p)}</span>}
                 </span>
               </button>
-              <button type="button" className="btn btn-sm" onClick={() => startEdit(p)}>
+              {/* Deleting lives on the edit page, next to what it would delete. */}
+              <button type="button" className="btn btn-sm" onClick={() => go(() => onEdit(p.id))}>
                 Edit
               </button>
-              {state.profiles.length > 1 && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-danger"
-                  onClick={() => remove(p)}
-                  aria-label={`Delete ${p.name}`}
-                >
-                  Delete
-                </button>
-              )}
             </div>
           ))}
-          <button type="button" className="btn profile-new" onClick={startCreate}>
+          <button type="button" className="btn profile-new" onClick={() => go(onCreate)}>
             + New profile
           </button>
-        </div>
-      )}
-
-      {draft && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={close}>
-          <div
-            className="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="profile-dialog-title"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <h2 id="profile-dialog-title">{editingId ? 'Edit profile' : 'New profile'}</h2>
-            <p className="card-sub">
-              Goals, plans and weigh-ins are kept per person. The pantry and meals are shared by
-              everyone, so a food added once is there for all.
-            </p>
-
-            <ProfileFields draft={draft} onChange={setDraft} mode={editingId ? 'edit' : 'create'} />
-
-            <div className="inline modal-actions">
-              <button type="button" className="btn btn-primary" onClick={submit} disabled={!draft.name.trim()}>
-                {editingId ? 'Save' : 'Create profile'}
-              </button>
-              <button type="button" className="btn" onClick={close}>
-                Cancel
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>
