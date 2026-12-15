@@ -18,7 +18,7 @@ const DAY_MS = 86_400_000
  * average is the line worth reading. Deterministic, so it looks the same each
  * time the app is reset.
  */
-function demoWeights(now = Date.now()): WeightEntry[] {
+export function demoWeights(now = Date.now()): WeightEntry[] {
   const entries: WeightEntry[] = []
   let index = 0
   for (let daysAgo = 56; daysAgo >= 0; daysAgo -= 1) {
