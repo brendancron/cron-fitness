@@ -186,6 +186,15 @@ export function GoalsPage() {
   }
   const suggestion = suggestedMacros(tdee)
 
+  /*
+    Maintenance is only passed on when every figure behind it is real. The
+    estimate above falls back to a default age, height and weight so the page
+    always has something to show, but a calorie target built on a guessed age
+    would be a invented number wearing a precise face.
+  */
+  const bodyKnown = age !== null && profile.body.heightCm !== null && loggedWeight !== null
+  const maintenance = bodyKnown ? totalExpenditure(tdee) : null
+
   const setBody = (patch: Partial<Body>) =>
     dispatch({ type: 'profile/update', profile: { ...profile, body: { ...profile.body, ...patch } } })
 
@@ -246,6 +255,7 @@ export function GoalsPage() {
         heightCm={profile.body.heightCm}
         units={profile.units}
         points={withTrend(profile.weights)}
+        maintenanceCalories={maintenance}
         onSave={(goal) => dispatch({ type: 'weightGoal/set', goal })}
         onClear={() => dispatch({ type: 'weightGoal/clear' })}
       />

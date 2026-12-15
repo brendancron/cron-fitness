@@ -48,6 +48,12 @@ interface Props {
   heightCm: number | null
   units: UnitSystem
   points: TrendPoint[]
+  /**
+   * Daily calories to hold steady, or null when the body details behind that
+   * estimate are missing. Null means the card shows the budget against
+   * maintenance without claiming to know what maintenance is.
+   */
+  maintenanceCalories: number | null
   onSave: (goal: WeightGoal) => void
   onClear: () => void
 }
@@ -66,6 +72,7 @@ export function WeightGoalCard({
   heightCm,
   units,
   points,
+  maintenanceCalories,
   onSave,
   onClear,
 }: Props) {
@@ -78,6 +85,7 @@ export function WeightGoalCard({
         currentKg={currentKg}
         heightCm={heightCm}
         units={units}
+        maintenanceCalories={maintenanceCalories}
         onCancel={goal ? () => setEditing(false) : undefined}
         onSave={(next) => {
           onSave(next)
@@ -169,8 +177,21 @@ export function WeightGoalCard({
         <div className="card-section">
           <h3>What this asks of a plan</h3>
           <p className="goal-statement">
-            <strong>{signed(Math.round(dailyEnergyDelta(intended)), 0)} cal a day</strong> against
-            maintenance.
+            {maintenanceCalories === null ? (
+              <>
+                <strong>{signed(Math.round(dailyEnergyDelta(intended)), 0)} cal a day</strong>{' '}
+                against maintenance.
+              </>
+            ) : (
+              <>
+                <strong>
+                  {Math.round(maintenanceCalories + dailyEnergyDelta(intended)).toLocaleString()} cal
+                  a day
+                </strong>{' '}
+                — {signed(Math.round(dailyEnergyDelta(intended)), 0)} against a maintenance of{' '}
+                {Math.round(maintenanceCalories).toLocaleString()}.
+              </>
+            )}
           </p>
           <p className="hint">
             A starting estimate, from roughly 3,500 cal per pound of body mass. It over-predicts as
@@ -216,12 +237,22 @@ interface FormProps {
   currentKg: number | null
   heightCm: number | null
   units: UnitSystem
+  maintenanceCalories: number | null
   onSave: (goal: WeightGoal) => void
   onCancel?: () => void
   onClear?: () => void
 }
 
-function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear }: FormProps) {
+function GoalForm({
+  goal,
+  currentKg,
+  heightCm,
+  units,
+  maintenanceCalories,
+  onSave,
+  onCancel,
+  onClear,
+}: FormProps) {
   const suggestion = recommendedGoal(heightCm, currentKg)
   const band = heightCm ? healthyWeightRange(heightCm) : null
 
@@ -313,32 +344,41 @@ function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear 
           <div className="field">
             <span className="label">Pace</span>
             <div className="pace-options" role="group" aria-label="Pace">
-              {options.map((option) => (
-                <button
-                  key={option.pace}
-                  type="button"
-                  className="pace-option"
-                  aria-pressed={pace === option.pace}
-                  onClick={() => setPace(option.pace)}
-                >
-                  <span className="pace-name">
-                    {PACE_LABELS[option.pace]}
-                    {option.pace === SUGGESTED_PACE && (
-                      <span className="pace-suggested">suggested</span>
-                    )}
-                  </span>
-                  <span className="pace-rate">
-                    {Math.abs(toDisplay(option.rateKgPerWeek, units)).toFixed(2)} {rateUnit(units)}
-                  </span>
-                  <span className="pace-eta">
-                    {option.etaIso ? `done ${formatDate(option.etaIso)}` : 'no end date'}
-                  </span>
-                </button>
-              ))}
+              {options.map((option) => {
+                const budget = Math.round(dailyEnergyDelta(option.rateKgPerWeek))
+                return (
+                  <button
+                    key={option.pace}
+                    type="button"
+                    className="pace-option"
+                    aria-pressed={pace === option.pace}
+                    onClick={() => setPace(option.pace)}
+                  >
+                    <span className="pace-name">{PACE_LABELS[option.pace]}</span>
+                    <span className="pace-rate">
+                      {Math.abs(toDisplay(option.rateKgPerWeek, units)).toFixed(2)}{' '}
+                      {rateUnit(units)}
+                    </span>
+                    <span className="pace-cals">
+                      {maintenanceCalories !== null && (
+                        <strong>
+                          {Math.round(maintenanceCalories + budget).toLocaleString()} cal
+                        </strong>
+                      )}
+                      <span className="pace-budget">{signed(budget, 0)}</span>
+                    </span>
+                    <span className="pace-eta">
+                      {option.etaIso ? `done ${formatDate(option.etaIso)}` : 'no end date'}
+                    </span>
+                  </button>
+                )
+              })}
             </div>
             <span className="hint">
               Each pace is a share of bodyweight a week, so it eases as you approach the target
-              rather than asking more of a lighter body. Pick the one whose finish date suits.
+              rather than asking more of a lighter body.
+              {maintenanceCalories === null &&
+                ' Fill in your date of birth, height and a weigh-in to see what each one costs a day.'}
             </span>
           </div>
         )}

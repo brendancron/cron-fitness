@@ -114,6 +114,7 @@ describe('pages render without throwing', () => {
         heightCm={180}
         units="metric"
         points={withTrend(demoWeights())}
+        maintenanceCalories={2400}
         onSave={() => {}}
         onClear={() => {}}
       />,
@@ -141,6 +142,7 @@ describe('pages render without throwing', () => {
         heightCm={180}
         units="metric"
         points={withTrend(demoWeights())}
+        maintenanceCalories={2400}
         onSave={() => {}}
         onClear={() => {}}
       />,
@@ -164,14 +166,37 @@ describe('pages render without throwing', () => {
         heightCm={180}
         units="metric"
         points={withTrend(demoWeights())}
+        maintenanceCalories={2400}
         onSave={() => {}}
         onClear={() => {}}
       />,
     )
     expect(html).toContain('asks of a plan')
-    // Medium loss at 86 kg is 0.43 a week, so about 473 cal a day.
+    // Medium loss at 86 kg is 0.43 a week: 473 under a maintenance of 2,400.
     expect(html).toContain('473')
+    expect(html).toContain('1,927')
     expect(html).toContain('Intended against observed')
+  })
+
+  it('will not state a daily intake without the body details behind it', () => {
+    // Maintenance is an estimate from age, height and weight. With any of them
+    // missing the card shows the budget alone rather than a precise-looking
+    // number resting on a default age.
+    const html = renderToString(
+      <WeightGoalCard
+        goal={null}
+        currentKg={86}
+        heightCm={180}
+        units="metric"
+        points={withTrend(demoWeights())}
+        maintenanceCalories={null}
+        onSave={() => {}}
+        onClear={() => {}}
+      />,
+    )
+    expect(html).toContain('-473')
+    expect(html).toContain('to see what each one costs a day')
+    expect(html).not.toContain('cal</strong>')
   })
 
   it('opens on profile setup when nobody exists yet', () => {

@@ -1654,7 +1654,7 @@ td.row-meta {
 
 .pace-option {
   display: grid;
-  grid-template-columns: minmax(8rem, 1fr) auto auto;
+  grid-template-columns: minmax(6rem, 1fr) auto auto auto;
   align-items: baseline;
   gap: 0.75rem;
   padding: 0.55rem 0.7rem;
@@ -1680,17 +1680,20 @@ td.row-meta {
   font-weight: 600;
 }
 
-.pace-suggested {
-  margin-left: 0.4rem;
-  font-size: 0.72rem;
-  font-weight: 400;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
 .pace-rate {
   font-variant-numeric: tabular-nums;
+}
+
+/* What the pace costs a day: the intake, then the budget it is built from. */
+.pace-cals {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pace-budget {
+  color: var(--text-secondary);
 }
 
 .pace-eta {
@@ -1698,9 +1701,13 @@ td.row-meta {
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 34rem) {
+@media (max-width: 44rem) {
   .pace-option {
     grid-template-columns: 1fr auto;
+  }
+
+  .pace-cals {
+    grid-column: 1 / -1;
   }
 
   .pace-eta {
