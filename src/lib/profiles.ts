@@ -80,6 +80,7 @@ export function createProfile(input: NewProfileInput): Profile {
       carbs: NO_GOAL,
       fat: NO_GOAL,
     },
+    weightGoal: null,
     plans: [],
     activePlanId: null,
     weights: [],

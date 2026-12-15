@@ -16,6 +16,7 @@ import {
   type Profile,
   type ProfileColor,
   type WeightEntry,
+  type WeightGoal,
 } from '../types'
 import { MACRO_KEYS } from './macros'
 import { buildSeedState } from '../data/seed'
@@ -109,6 +110,28 @@ function normalizeBody(raw: unknown): Body {
  * loads: goals that predate bounds, and the body and focuses that predate
  * profiles. Anything unrecognisable is replaced, never allowed to propagate.
  */
+/**
+ * A goal is trusted only when every field it claims has the right type, and a
+ * direction it does not recognise makes the whole goal suspect rather than
+ * something to patch up — a wrong direction inverts the plan it produces.
+ */
+function normalizeWeightGoal(raw: unknown): WeightGoal | null {
+  if (!raw || typeof raw !== 'object') return null
+  const g = raw as Record<string, unknown>
+  if (g.direction !== 'lose' && g.direction !== 'gain' && g.direction !== 'maintain') return null
+  const num = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
+  return {
+    direction: g.direction,
+    targetKg: num(g.targetKg),
+    rateKgPerWeek: num(g.rateKgPerWeek),
+    byDate: typeof g.byDate === 'string' && g.byDate ? g.byDate : null,
+    toleranceKg: num(g.toleranceKg) ?? 1,
+    startKg: num(g.startKg),
+    startedAt: typeof g.startedAt === 'string' && g.startedAt ? g.startedAt : new Date().toISOString(),
+  }
+}
+
 function normalizeProfile(raw: unknown, index: number): Profile {
   const p = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const migrated = migrateGoals(p.goals)
@@ -129,6 +152,7 @@ function normalizeProfile(raw: unknown, index: number): Profile {
       ? (p.color as ProfileColor)
       : PROFILE_COLORS[index % PROFILE_COLORS.length],
     body: normalizeBody(p.body),
+    weightGoal: normalizeWeightGoal(p.weightGoal),
     focuses: Array.isArray(p.focuses)
       ? (p.focuses.filter((f) => FITNESS_FOCUSES.includes(f as FitnessFocus)) as FitnessFocus[])
       : [],

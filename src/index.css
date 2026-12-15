@@ -1610,3 +1610,22 @@ td.row-meta {
   margin: 0 0 0.6rem;
   font-size: 0.95rem;
 }
+
+/* The goals layer: a statement, then what it implies. */
+.goal-statement {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 1.05rem;
+}
+
+.goal-note {
+  margin: 0.5rem 0 0;
+}
+
+/*
+  The pace band is named, never coloured: "aggressive" is information, and
+  painting it red would make the app's opinion louder than the person's.
+*/
+.goal-band {
+  font-weight: 600;
+  text-transform: capitalize;
+}

@@ -171,6 +171,23 @@ export const PROFILE_COLORS: ProfileColor[] = ['rose', 'amber', 'green', 'teal',
  * because a shared pantry is the point: one person entering a food makes it
  * available to everyone.
  */
+export type GoalDirection = 'lose' | 'gain' | 'maintain'
+
+export interface WeightGoal {
+  direction: GoalDirection
+  /** Kilograms. Null for an open-ended rate goal with no destination. */
+  targetKg: number | null
+  /** Magnitude in kg per week; `direction` carries the sign. Null if a date was pinned instead. */
+  rateKgPerWeek: number | null
+  /** ISO date to arrive by, pinned instead of a rate. */
+  byDate: string | null
+  /** Half-width of the band a maintain goal holds, in kg. */
+  toleranceKg: number
+  /** Weight when the goal was set, so progress has an origin. */
+  startKg: number | null
+  startedAt: string
+}
+
 export interface Profile {
   id: string
   name: string
@@ -178,6 +195,11 @@ export interface Profile {
   body: Body
   focuses: FitnessFocus[]
   goals: Goals
+  /**
+   * What the weight metric is supposed to do. Null until set — an absent goal
+   * is a real state, and inventing one would be deciding for the person.
+   */
+  weightGoal: WeightGoal | null
   plans: MealPlan[]
   activePlanId: string | null
   weights: WeightEntry[]

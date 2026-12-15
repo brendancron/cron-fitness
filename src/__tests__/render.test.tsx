@@ -9,6 +9,8 @@ import { WeightPage } from '../pages/WeightPage'
 import App from '../App'
 import { ProfilePage } from '../components/ProfilePage'
 import { WeightCard } from '../components/WeightCard'
+import { WeightGoalCard } from '../components/WeightGoalCard'
+import { withTrend } from '../lib/weight'
 import { buildDemoState, demoWeights } from './fixtures'
 
 const KEY = 'macro-planner:v1'
@@ -102,6 +104,75 @@ describe('pages render without throwing', () => {
     expect(html).toContain(`id="${describedBy}"`)
     // No handler given, so the card offers no button to a read-only placement.
     expect(html).not.toContain('Log a weigh-in')
+  })
+
+  it('offers to set a weight goal when there is none', () => {
+    const html = renderToString(
+      <WeightGoalCard
+        goal={null}
+        currentKg={86}
+        heightCm={180}
+        units="metric"
+        points={withTrend(demoWeights())}
+        onSave={() => {}}
+        onClear={() => {}}
+      />,
+    )
+    expect(html).toContain('Weight goal')
+    // The BMI band is offered as a starting point, with its limits stated.
+    expect(html).toContain('A healthy BMI at your height')
+    expect(html).toContain('cannot tell muscle from fat')
+  })
+
+  it('will not turn a bare destination into a calorie figure', () => {
+    // The centre of the layer: a target with no rate and no date cannot
+    // produce a plan, and the card says so instead of inventing a pace.
+    const html = renderToString(
+      <WeightGoalCard
+        goal={{
+          direction: 'lose',
+          targetKg: 80,
+          rateKgPerWeek: null,
+          byDate: null,
+          toleranceKg: 1,
+          startKg: 86,
+          startedAt: '2026-12-01T00:00:00.000Z',
+        }}
+        currentKg={86}
+        heightCm={180}
+        units="metric"
+        points={withTrend(demoWeights())}
+        onSave={() => {}}
+        onClear={() => {}}
+      />,
+    )
+    expect(html).toContain('cannot produce a plan')
+    expect(html).not.toContain('asks of a plan')
+  })
+
+  it('shows what a paced goal asks of a plan', () => {
+    const html = renderToString(
+      <WeightGoalCard
+        goal={{
+          direction: 'lose',
+          targetKg: 80,
+          rateKgPerWeek: 0.4536,
+          byDate: null,
+          toleranceKg: 1,
+          startKg: 86,
+          startedAt: '2026-12-01T00:00:00.000Z',
+        }}
+        currentKg={86}
+        heightCm={180}
+        units="metric"
+        points={withTrend(demoWeights())}
+        onSave={() => {}}
+        onClear={() => {}}
+      />,
+    )
+    expect(html).toContain('asks of a plan')
+    expect(html).toContain('499')
+    expect(html).toContain('Intended against observed')
   })
 
   it('opens on profile setup when nobody exists yet', () => {

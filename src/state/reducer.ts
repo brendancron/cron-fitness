@@ -9,6 +9,7 @@ import type {
   Slot,
   UnitSystem,
   WeightEntry,
+  WeightGoal,
 } from '../types'
 import { buildSeedState } from '../data/seed'
 import { id } from '../lib/format'
@@ -43,6 +44,8 @@ export type Action =
   | { type: 'profile/update'; profile: Profile }
   | { type: 'profile/remove'; id: string }
   | { type: 'profile/setActive'; id: string }
+  | { type: 'weightGoal/set'; goal: WeightGoal }
+  | { type: 'weightGoal/clear' }
   | { type: 'state/replace'; state: AppState }
   | { type: 'state/reset' }
 
@@ -310,6 +313,12 @@ export function reducer(state: AppState, action: Action): AppState {
           : (profiles[0]?.id ?? ''),
       }
     }
+
+    case 'weightGoal/set':
+      return mapActiveProfile(state, (p) => ({ ...p, weightGoal: action.goal }))
+
+    case 'weightGoal/clear':
+      return mapActiveProfile(state, (p) => ({ ...p, weightGoal: null }))
 
     case 'profile/setActive':
       return state.profiles.some((p) => p.id === action.id)
