@@ -294,16 +294,33 @@ export function paceOptions(
   })
 }
 
+/**
+ * How far inside the healthy band a recommendation aims, in BMI points.
+ *
+ * The bands are half-open — healthy is [18.5, 25) — so the weight at exactly
+ * BMI 25 reads back as overweight. A recommendation that landed on the edge
+ * would be pointing at a weight the app itself declines to call healthy, and
+ * it said so out loud once the target's band was displayed. A tenth inside is
+ * the smallest step that makes the target mean what it claims.
+ */
+const INSIDE_BAND = 0.1
+
 export function recommendedGoal(
   heightCm: number | null,
   currentKg: number | null,
 ): { direction: GoalDirection; targetKg: number } | null {
   if (heightCm === null || currentKg === null) return null
   const range = healthyWeightRange(heightCm)
-  if (!range) return null
+  const healthy = BMI_BANDS.find((b) => b.id === 'healthy')
+  if (!range || !healthy) return null
+  // The edges decide the direction; the targets sit just inside them.
   const [lo, hi] = range
-  if (currentKg > hi) return { direction: 'lose', targetKg: hi }
-  if (currentKg < lo) return { direction: 'gain', targetKg: lo }
+  if (currentKg > hi) {
+    return { direction: 'lose', targetKg: weightForBmi(heightCm, healthy.to - INSIDE_BAND) }
+  }
+  if (currentKg < lo) {
+    return { direction: 'gain', targetKg: weightForBmi(heightCm, healthy.from + INSIDE_BAND) }
+  }
   return { direction: 'maintain', targetKg: currentKg }
 }
 
@@ -328,6 +345,12 @@ export function weightRangeForBmi(heightCm: number, from: number, to: number): [
  * a target to adopt. BMI cannot tell muscle from fat, so the number a person
  * settles on is theirs; this only says where the band sits.
  */
+/** The weight that gives this BMI at this height. */
+export function weightForBmi(heightCm: number, bmi: number): number {
+  const m = heightCm / 100
+  return bmi * m * m
+}
+
 export function healthyWeightRange(heightCm: number): [number, number] | null {
   if (!(heightCm > 0)) return null
   const healthy = BMI_BANDS.find((b) => b.id === 'healthy')

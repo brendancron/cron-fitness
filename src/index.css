@@ -1749,3 +1749,11 @@ td.row-meta {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+/* The BMI either side of a goal: where you are, and where the target lands. */
+.goal-bmi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.1rem;
+  font-variant-numeric: tabular-nums;
+}

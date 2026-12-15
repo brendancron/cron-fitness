@@ -15,6 +15,7 @@ import {
   signedRate,
   type PushGoal,
 } from '../lib/goals'
+import { bandFor, bmiFrom } from '../lib/bmi'
 import { withTrend } from '../lib/weight'
 import type { WeightEntry } from '../types'
 
@@ -139,6 +140,38 @@ describe('resolveGoal', () => {
   })
 })
 
+describe('recommendedGoal', () => {
+  const TALL = 180
+
+  it('recommends a target that reads back as healthy', () => {
+    // The bands are half-open, so a target on the edge reads as the band above
+    // it. Aiming at the edge made the recommendation describe itself as
+    // overweight the moment its own BMI was shown.
+    const r = recommendedGoal(TALL, 95)
+    expect(r?.direction).toBe('lose')
+    const bmi = bmiFrom(r!.targetKg, TALL)!
+    expect(bmi).toBeLessThan(25)
+    expect(bandFor(bmi).id).toBe('healthy')
+  })
+
+  it('does the same from below', () => {
+    const r = recommendedGoal(TALL, 50)
+    expect(r?.direction).toBe('gain')
+    const bmi = bmiFrom(r!.targetKg, TALL)!
+    expect(bmi).toBeGreaterThan(18.5)
+    expect(bandFor(bmi).id).toBe('healthy')
+  })
+
+  it('still decides the direction from the true edges', () => {
+    // Just outside the band is still outside, even though the target aimed at
+    // sits a tenth of a point further in.
+    const [lo, hi] = healthyWeightRange(TALL)!
+    expect(recommendedGoal(TALL, hi + 0.01)?.direction).toBe('lose')
+    expect(recommendedGoal(TALL, lo - 0.01)?.direction).toBe('gain')
+    expect(recommendedGoal(TALL, (lo + hi) / 2)?.direction).toBe('maintain')
+  })
+})
+
 describe('pace names and notes', () => {
   it('does not describe a fast gain in the language of a fast loss', () => {
     // The regression this guards: one shared set of notes meant a fast gain
@@ -227,16 +260,19 @@ describe('paceVerdict', () => {
 
 describe('recommendedGoal', () => {
   it('suggests the near edge of the healthy band, not its middle', () => {
-    // 86 kg at 180 cm is above the band, which tops out at 81.
+    // 86 kg at 180 cm is above the band, which tops out at 81. The target sits
+    // a hair under that edge rather than on it, so it reads back as healthy.
     const r = recommendedGoal(180, 86)
     expect(r?.direction).toBe('lose')
-    expect(r?.targetKg).toBeCloseTo(81, 1)
+    expect(r?.targetKg).toBeCloseTo(80.68, 1)
+    expect(r!.targetKg).toBeLessThan(81)
   })
 
   it('suggests coming up to the bottom edge from below it', () => {
     const r = recommendedGoal(180, 55)
     expect(r?.direction).toBe('gain')
-    expect(r?.targetKg).toBeCloseTo(59.94, 1)
+    expect(r?.targetKg).toBeCloseTo(60.26, 1)
+    expect(r!.targetKg).toBeGreaterThan(59.94)
   })
 
   it('suggests holding where you are when already inside the band', () => {

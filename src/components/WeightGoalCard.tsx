@@ -13,7 +13,24 @@ import {
   SUGGESTED_PACE,
 } from '../lib/goals'
 import { formatDate, formatWeight, fromDisplay, toDisplay, weightUnit } from '../lib/weight'
+import { bandFor, bmiFrom, BMI_BANDS } from '../lib/bmi'
 import { signed } from '../lib/format'
+
+const HEALTHY = BMI_BANDS.find((b) => b.id === 'healthy')!
+
+/**
+ * A weight read as a BMI and the band it falls in.
+ *
+ * The recommendation is made of this figure, so the card shows it rather than
+ * only its consequence: "lose to 169 lb" is an instruction, while "28.2 now,
+ * 25.0 there" is the reasoning, and the reasoning is the part a person can
+ * disagree with.
+ */
+function readBmi(kg: number | null, heightCm: number | null) {
+  if (kg === null || heightCm === null) return null
+  const value = bmiFrom(kg, heightCm)
+  return value === null ? null : { value, band: bandFor(value) }
+}
 
 /*
   Holding weight is not the same as nothing happening, and the card should not
@@ -155,6 +172,12 @@ export function WeightGoalCard({
   )
 }
 
+const VERBS: Record<GoalDirection, string> = {
+  lose: 'losing',
+  maintain: 'maintaining',
+  gain: 'gaining',
+}
+
 function KindChooser({
   heightCm,
   currentKg,
@@ -165,6 +188,7 @@ function KindChooser({
   onPick: (kind: GoalDirection) => void
 }) {
   const suggestion = recommendedGoal(heightCm, currentKg)
+  const bmi = readBmi(currentKg, heightCm)
   return (
     <section className="card">
       <div className="card-head">
@@ -183,8 +207,10 @@ function KindChooser({
           </button>
         ))}
       </div>
-      {suggestion && (
-        <p className="hint">The suggestion comes from where your height puts a healthy BMI.</p>
+      {suggestion && bmi && (
+        <p className="hint">
+          {`Your BMI is ${bmi.value.toFixed(1)} — ${bmi.band.label.toLowerCase()} — which is why ${VERBS[suggestion.direction]} is suggested. BMI cannot tell muscle from fat, so take it as a starting point rather than a verdict.`}
+        </p>
       )}
     </section>
   )
@@ -430,6 +456,9 @@ function GoalForm({
 
   const parsed = target.trim() ? fromDisplay(Number(target), units) : null
   const valueKg = parsed !== null && Number.isFinite(parsed) ? parsed : null
+  const nowBmi = readBmi(currentKg, heightCm)
+  // Recomputed as the field is typed, so the band it lands in moves with it.
+  const targetBmi = readBmi(valueKg, heightCm)
   const toleranceKg = tolerance.trim() ? fromDisplay(Number(tolerance), units) : null
   const options = paceOptions(direction, valueKg, currentKg)
 
@@ -505,12 +534,25 @@ function GoalForm({
           />
           {band && (
             <span className="hint">
-              A healthy BMI at your height is {formatWeight(band[0], units)} to{' '}
-              {formatWeight(band[1], units)}
+              {`A healthy BMI at your height is ${formatWeight(band[0], units)} to ${formatWeight(band[1], units)} — BMI ${HEALTHY.from} to ${HEALTHY.to}`}
               {direction !== 'maintain' && suggestion && suggestion.direction === direction && (
-                <> — the suggestion is its near edge, the first target that reaches the range</>
+                <> — and the suggestion is its near edge, the first target that reaches the range</>
               )}
               . BMI cannot tell muscle from fat, so the number is yours to set.
+            </span>
+          )}
+          {(nowBmi || targetBmi) && (
+            <span className="hint goal-bmi">
+              {nowBmi && (
+                <span>
+                  {`Now ${currentKg === null ? '' : formatWeight(currentKg, units)} · BMI ${nowBmi.value.toFixed(1)} · ${nowBmi.band.label.toLowerCase()}`}
+                </span>
+              )}
+              {targetBmi && valueKg !== null && (
+                <span>
+                  {`${direction === 'maintain' ? 'Holding' : 'There'} ${formatWeight(valueKg, units)} · BMI ${targetBmi.value.toFixed(1)} · ${targetBmi.band.label.toLowerCase()}`}
+                </span>
+              )}
             </span>
           )}
         </label>
