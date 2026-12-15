@@ -6,11 +6,13 @@ export interface Store {
   state: AppState
   dispatch: Dispatch<Action>
   /**
-   * The profile in use. Everything personal — goals, plans, weigh-ins, units —
-   * reads from here rather than from `state`, which holds only the shared
-   * pantry and the roster.
+   * The profile in use, or null before anyone has been created. Everything
+   * personal — goals, plans, weigh-ins, units — reads from here rather than
+   * from `state`, which holds only the shared pantry and the roster.
+   *
+   * Screens behind the setup gate should use `useProfile`, which narrows this.
    */
-  profile: Profile
+  profile: Profile | null
   /** Lookup maps, rebuilt only when the underlying lists change. */
   ingredientsById: Map<string, Ingredient>
   mealsById: Map<string, Meal>

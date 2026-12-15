@@ -158,14 +158,13 @@ function migrateLegacy(raw: LegacyState): AppState {
 
 function normalize(state: AppState): AppState {
   const profiles = state.profiles.map(normalizeProfile)
-  // There is always at least one profile; the UI has nowhere to stand without one.
-  const safe = profiles.length > 0 ? profiles : [normalizeProfile({ name: 'Me' }, 0)]
-  const activeProfileId = safe.some((p) => p.id === state.activeProfileId)
+  // No profiles is a real state, not a fault: the app opens on setup instead.
+  const activeProfileId = profiles.some((p) => p.id === state.activeProfileId)
     ? state.activeProfileId
-    : safe[0].id
+    : (profiles[0]?.id ?? '')
 
   return {
-    profiles: safe,
+    profiles,
     activeProfileId,
     ingredients: Array.isArray(state.ingredients) ? state.ingredients : [],
     meals: Array.isArray(state.meals) ? state.meals : [],

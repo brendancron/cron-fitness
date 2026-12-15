@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useStore } from '../state/useStore'
+import { useProfile, useStore } from '../state/useStore'
 import { SLOTS, type MealPlan, type Slot } from '../types'
 import {
   MACRO_KEYS,
@@ -150,7 +150,8 @@ function PlanBoard({ plan }: { plan: MealPlan }) {
 }
 
 export function PlanPage() {
-  const { dispatch, mealsById, ingredientsById, activePlan, profile } = useStore()
+  const { dispatch, mealsById, ingredientsById, activePlan } = useStore()
+  const profile = useProfile()
   const [newName, setNewName] = useState('')
 
   const goals = profile.goals

@@ -87,9 +87,9 @@ export function createProfile(input: NewProfileInput): Profile {
   }
 }
 
-/** The active profile, or the first one — never null, since there is always one. */
-export function activeProfileOf(profiles: Profile[], activeId: string): Profile {
-  return profiles.find((p) => p.id === activeId) ?? profiles[0]
+/** The active profile, the first as a fallback, or null when nobody exists yet. */
+export function activeProfileOf(profiles: Profile[], activeId: string): Profile | null {
+  return profiles.find((p) => p.id === activeId) ?? profiles[0] ?? null
 }
 
 /* --- The editable shape behind the create and edit forms. --- */

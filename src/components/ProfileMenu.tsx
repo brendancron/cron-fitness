@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useStore } from '../state/useStore'
-import { activeProfileOf, ageFrom, FOCUS_LABELS, initialOf, suggestColor } from '../lib/profiles'
+import { useProfile, useStore } from '../state/useStore'
+import { ageFrom, FOCUS_LABELS, initialOf, suggestColor } from '../lib/profiles'
 import { formatWeight, latestEntry } from '../lib/weight'
 import { listSentence } from '../lib/format'
 import type { Profile } from '../types'
@@ -29,7 +29,8 @@ function summarize(profile: Profile): string {
 }
 
 export function ProfileMenu() {
-  const { state, dispatch, profile } = useStore()
+  const { state, dispatch } = useStore()
+  const profile = useProfile()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<ProfileDraft | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -72,7 +73,8 @@ export function ProfileMenu() {
   const submit = () => {
     if (!draft || !draft.name.trim()) return
     if (editingId) {
-      const target = activeProfileOf(state.profiles, editingId)
+      const target = state.profiles.find((p) => p.id === editingId)
+      if (!target) return
       dispatch({
         type: 'profile/update',
         profile: {

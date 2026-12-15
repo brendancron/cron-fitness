@@ -8,7 +8,8 @@ import { WeightPage } from './pages/WeightPage'
 import { DataMenu } from './components/DataMenu'
 import { ThemeToggle } from './components/ThemeToggle'
 import { ProfileMenu } from './components/ProfileMenu'
-import { useStore } from './state/useStore'
+import { Onboarding } from './components/Onboarding'
+import { useProfile, useStore } from './state/useStore'
 
 const TABS = [
   { id: 'goals', label: 'Goals', render: () => <GoalsPage /> },
@@ -23,13 +24,19 @@ type TabId = (typeof TABS)[number]['id']
 export default function App() {
   return (
     <StoreProvider>
-      <Shell />
+      <Root />
     </StoreProvider>
   )
 }
 
-function Shell() {
+/** Nobody created yet means there is nothing to show but setup. */
+function Root() {
   const { profile } = useStore()
+  return profile ? <Shell /> : <Onboarding />
+}
+
+function Shell() {
+  const profile = useProfile()
   const [tab, setTab] = useState<TabId>('plan')
   const active = TABS.find((t) => t.id === tab) ?? TABS[0]
 

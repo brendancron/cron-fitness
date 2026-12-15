@@ -300,14 +300,14 @@ export function reducer(state: AppState, action: Action): AppState {
       }
 
     case 'profile/remove': {
-      // Never leave the app with nobody: the last profile cannot be deleted.
-      if (state.profiles.length <= 1) return state
+      // Removing the last one is allowed: it returns the app to profile setup.
       const profiles = state.profiles.filter((p) => p.id !== action.id)
       return {
         ...state,
         profiles,
-        activeProfileId:
-          state.activeProfileId === action.id ? profiles[0].id : state.activeProfileId,
+        activeProfileId: profiles.some((p) => p.id === state.activeProfileId)
+          ? state.activeProfileId
+          : (profiles[0]?.id ?? ''),
       }
     }
 

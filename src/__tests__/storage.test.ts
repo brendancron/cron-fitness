@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { exportState, importState, loadState, saveState } from '../lib/storage'
-import { buildSeedState } from '../data/seed'
+import { buildDemoState } from './fixtures'
 import { activeProfileOf } from '../lib/profiles'
 import { atLeast, atMost, NO_GOAL, type AppState } from '../types'
 
 const KEY = 'macro-planner:v1'
 
-/** The profile a loaded save lands on. */
-const me = (state: AppState) => activeProfileOf(state.profiles, state.activeProfileId)
+const me = (s: AppState) => {
+  const found = activeProfileOf(s.profiles, s.activeProfileId)
+  if (!found) throw new Error('expected an active profile')
+  return found
+}
 
 /** A save in the shape used before profiles existed: one person, held flat. */
 const legacyFlat = {
@@ -32,12 +35,17 @@ beforeEach(() => {
 })
 
 describe('loadState', () => {
-  it('falls back to the seed when nothing is saved', () => {
+  it('falls back to the starter state when nothing is saved', () => {
     expect(loadState().meals.length).toBeGreaterThan(0)
   })
 
+  it('starts a fresh browser with nobody, so setup opens first', () => {
+    expect(loadState().profiles).toEqual([])
+    expect(loadState().activeProfileId).toBe('')
+  })
+
   it('round-trips a save', () => {
-    const state = buildSeedState()
+    const state = buildDemoState()
     state.profiles[0].goals.protein = atLeast(210)
     saveState(state)
     expect(me(loadState()).goals.protein).toEqual(atLeast(210))
@@ -45,7 +53,7 @@ describe('loadState', () => {
 
   it('falls back to the seed on corrupt JSON', () => {
     localStorage.setItem(KEY, '{not json')
-    expect(me(loadState()).goals).toEqual(me(buildSeedState()).goals)
+    expect(loadState().profiles).toEqual([])
   })
 
   it('falls back to the seed on a save of the wrong shape', () => {
@@ -107,27 +115,27 @@ describe('migrating a save that predates profiles', () => {
 
 describe('repairing a profiles save', () => {
   it('leaves a healthy save alone', () => {
-    const state = buildSeedState()
+    const state = buildDemoState()
     localStorage.setItem(KEY, JSON.stringify(state))
     expect(loadState()).toEqual(state)
   })
 
   it('fills in a goal the save is missing', () => {
-    const state = buildSeedState()
+    const state = buildDemoState()
     state.profiles[0].goals = { calories: atMost(2000), protein: atLeast(150), fat: NO_GOAL } as never
     localStorage.setItem(KEY, JSON.stringify(state))
     expect(me(loadState()).goals.carbs).toEqual(NO_GOAL)
   })
 
   it('falls back to US units unless metric was chosen', () => {
-    const state = buildSeedState()
+    const state = buildDemoState()
     const { units: _u, ...profileWithoutUnits } = state.profiles[0]
     localStorage.setItem(KEY, JSON.stringify({ ...state, profiles: [profileWithoutUnits] }))
     expect(me(loadState()).units).toBe('imperial')
   })
 
   it('drops reading entries that are not usable', () => {
-    const state = buildSeedState()
+    const state = buildDemoState()
     state.profiles[0].weights = [
       { id: 'ok', kg: 82, at: '2026-01-01T07:00:00.000Z' },
       { id: 'bad-date', kg: 82, at: 'whenever' },
@@ -139,7 +147,7 @@ describe('repairing a profiles save', () => {
   })
 
   it('discards focuses and colors it does not recognise', () => {
-    const state = buildSeedState()
+    const state = buildDemoState()
     localStorage.setItem(
       KEY,
       JSON.stringify({
@@ -152,19 +160,23 @@ describe('repairing a profiles save', () => {
   })
 
   it('points activeProfileId at a real profile when it dangles', () => {
-    const state = buildSeedState()
+    const state = buildDemoState()
     localStorage.setItem(KEY, JSON.stringify({ ...state, activeProfileId: 'gone' }))
     expect(loadState().activeProfileId).toBe(state.profiles[0].id)
   })
 
-  it('never loads with nobody', () => {
-    const state = buildSeedState()
-    localStorage.setItem(KEY, JSON.stringify({ ...state, profiles: [] }))
-    expect(loadState().profiles).toHaveLength(1)
+  it('keeps an empty roster rather than inventing someone', () => {
+    const state = buildDemoState()
+    localStorage.setItem(KEY, JSON.stringify({ ...state, profiles: [], activeProfileId: '' }))
+    const loaded = loadState()
+    expect(loaded.profiles).toEqual([])
+    expect(loaded.activeProfileId).toBe('')
+    // The shared pantry survives, so setup is not starting from nothing.
+    expect(loaded.ingredients.length).toBeGreaterThan(0)
   })
 
   it('keeps several profiles apart', () => {
-    const state = buildSeedState()
+    const state = buildDemoState()
     const second = { ...state.profiles[0], id: 'prof_2', name: 'Sam', weights: [] }
     localStorage.setItem(KEY, JSON.stringify({ ...state, profiles: [state.profiles[0], second], activeProfileId: 'prof_2' }))
     const loaded = loadState()
@@ -176,7 +188,7 @@ describe('repairing a profiles save', () => {
 
 describe('export and import', () => {
   it('round-trips through the export format', () => {
-    const state = buildSeedState()
+    const state = buildDemoState()
     expect(importState(exportState(state))).toEqual(state)
   })
 

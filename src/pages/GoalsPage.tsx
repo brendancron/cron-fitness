@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useStore } from '../state/useStore'
+import { useProfile, useStore } from '../state/useStore'
 import { atLeast, atMost, between, NO_GOAL, type Body, type Goals, type MacroGoal, type MacroKey, type Sex } from '../types'
 import {
   caloriesFromMacros,
@@ -131,7 +131,8 @@ function GoalRow({ macro, goal, onChange }: { macro: MacroKey; goal: MacroGoal; 
 }
 
 export function GoalsPage() {
-  const { dispatch, profile } = useStore()
+  const { dispatch } = useStore()
+  const profile = useProfile()
   const goals = profile.goals
 
   const setGoals = (next: Goals) => dispatch({ type: 'goals/set', goals: next })

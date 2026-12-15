@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useStore } from '../state/useStore'
+import { useProfile, useStore } from '../state/useStore'
 import type { Ingredient, Meal } from '../types'
 import {
   describeGoal,
@@ -84,7 +84,8 @@ function AddIngredient({ meal }: { meal: Meal }) {
 }
 
 function MealEditor({ meal }: { meal: Meal }) {
-  const { dispatch, ingredientsById, profile } = useStore()
+  const { dispatch, ingredientsById } = useStore()
+  const profile = useProfile()
   const totals = macrosForMeal(meal, ingredientsById)
   const goals = profile.goals
 

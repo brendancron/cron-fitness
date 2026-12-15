@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { EXTRAS_NAME, reducer, type Action } from '../state/reducer'
-import { buildSeedState } from '../data/seed'
+import { buildDemoState } from './fixtures'
 import { atLeast, atMost, NO_GOAL, type AppState } from '../types'
 import { macrosForMeal } from '../lib/macros'
 import { activeProfileOf } from '../lib/profiles'
 
 /** The profile every personal action applies to. */
-const me = (s: AppState) => activeProfileOf(s.profiles, s.activeProfileId)
+const me = (s: AppState) => {
+  const found = activeProfileOf(s.profiles, s.activeProfileId)
+  if (!found) throw new Error('expected an active profile')
+  return found
+}
 
 function run(state: AppState, ...actions: Action[]): AppState {
   return actions.reduce(reducer, state)
 }
 
-const seed = buildSeedState()
+const seed = buildDemoState()
 
 describe('seed data', () => {
   it('builds a coherent starter state', () => {

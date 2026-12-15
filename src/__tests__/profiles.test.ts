@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reducer, type Action } from '../state/reducer'
-import { buildSeedState } from '../data/seed'
+import { buildDemoState } from './fixtures'
 import { activeProfileOf, ageFrom, createProfile, initialOf, suggestColor } from '../lib/profiles'
 import { atMost, type AppState } from '../types'
 
@@ -8,8 +8,12 @@ function run(state: AppState, ...actions: Action[]): AppState {
   return actions.reduce(reducer, state)
 }
 
-const me = (s: AppState) => activeProfileOf(s.profiles, s.activeProfileId)
-const seed = buildSeedState()
+const me = (s: AppState) => {
+  const found = activeProfileOf(s.profiles, s.activeProfileId)
+  if (!found) throw new Error('expected an active profile')
+  return found
+}
+const seed = buildDemoState()
 
 const addSam: Action = { type: 'profile/add', input: { name: 'Sam', color: 'rose' } }
 
@@ -77,8 +81,12 @@ describe('adding a profile', () => {
 })
 
 describe('removing a profile', () => {
-  it('refuses to delete the last one', () => {
-    expect(run(seed, { type: 'profile/remove', id: seed.profiles[0].id })).toBe(seed)
+  it('allows deleting the last one, returning the app to setup', () => {
+    const next = run(seed, { type: 'profile/remove', id: seed.profiles[0].id })
+    expect(next.profiles).toEqual([])
+    expect(next.activeProfileId).toBe('')
+    // The shared pantry is not personal, so it stays.
+    expect(next.ingredients.length).toBeGreaterThan(0)
   })
 
   it('moves off a deleted profile rather than dangling', () => {

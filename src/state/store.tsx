@@ -21,7 +21,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [state.profiles, state.activeProfileId],
   )
   const activePlan = useMemo(
-    () => profile.plans.find((p) => p.id === profile.activePlanId) ?? profile.plans[0] ?? null,
+    () => profile?.plans.find((p) => p.id === profile.activePlanId) ?? profile?.plans[0] ?? null,
     [profile],
   )
 

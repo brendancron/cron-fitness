@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useStore } from '../state/useStore'
+import { useProfile, useStore } from '../state/useStore'
 import type { UnitSystem, WeightEntry } from '../types'
 import {
   changeOver,
@@ -52,7 +52,8 @@ function ChangeTile({ label, change, units }: { label: string; change: number | 
 }
 
 export function WeightPage() {
-  const { dispatch, profile } = useStore()
+  const { dispatch } = useStore()
+  const profile = useProfile()
   const units = profile.units
   const unit = weightUnit(units)
 

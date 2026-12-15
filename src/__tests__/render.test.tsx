@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { renderToString } from 'react-dom/server'
 import { StoreProvider } from '../state/store'
 import { GoalsPage } from '../pages/GoalsPage'
@@ -7,6 +7,9 @@ import { MealsPage } from '../pages/MealsPage'
 import { PlanPage } from '../pages/PlanPage'
 import { WeightPage } from '../pages/WeightPage'
 import App from '../App'
+import { buildDemoState } from './fixtures'
+
+const KEY = 'macro-planner:v1'
 
 /** Minimal localStorage so the store and theme toggle behave as in a browser. */
 beforeAll(() => {
@@ -22,6 +25,15 @@ beforeAll(() => {
   })
 })
 
+/**
+ * A browser starts with nobody, which would send every page to the setup
+ * screen. These tests are about the pages themselves, so give them a profile.
+ */
+beforeEach(() => {
+  localStorage.clear()
+  localStorage.setItem(KEY, JSON.stringify(buildDemoState()))
+})
+
 function render(node: React.ReactElement): string {
   return renderToString(<StoreProvider>{node}</StoreProvider>)
 }
@@ -30,6 +42,15 @@ describe('pages render without throwing', () => {
   it('renders the whole app shell', () => {
     const html = renderToString(<App />)
     expect(html).toContain('Macro Planner')
+  })
+
+  it('opens on profile setup when nobody exists yet', () => {
+    localStorage.clear()
+    const html = renderToString(<App />)
+    expect(html).toContain('Who is this for?')
+    expect(html).toContain('Create profile')
+    // The shell is not behind it: there is nothing to show without a profile.
+    expect(html).not.toContain('Goals first, food second')
   })
 
   it('renders the goals page with the current targets', () => {
