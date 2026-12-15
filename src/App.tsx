@@ -9,6 +9,7 @@ import { DataMenu } from './components/DataMenu'
 import { ThemeToggle } from './components/ThemeToggle'
 import { ProfileMenu } from './components/ProfileMenu'
 import { ProfilePage } from './components/ProfilePage'
+import { ProfileEditor } from './components/ProfileEditor'
 import { useProfile, useStore } from './state/useStore'
 
 const TABS = [
@@ -21,6 +22,18 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]['id']
 
+/**
+ * What the main area is showing. The editor remembers where it was opened
+ * from, so cancelling puts you back rather than somewhere arbitrary.
+ */
+type View =
+  | { kind: 'tab'; id: TabId }
+  | { kind: 'profile' }
+  | { kind: 'editor'; variant: 'create' | 'edit'; profileId?: string; back: View }
+
+const PLAN: View = { kind: 'tab', id: 'plan' }
+const PROFILE: View = { kind: 'profile' }
+
 export default function App() {
   return (
     <StoreProvider>
@@ -29,72 +42,74 @@ export default function App() {
   )
 }
 
-/** Which profile the editor page is open on, if any. */
-type Editor = { kind: 'create' } | { kind: 'edit'; id: string }
-
-/** Nobody created yet means there is nothing to show but setup. */
 function Root() {
   const { profile } = useStore()
-  // Standalone and uncancellable: there is no app behind it to return to.
-  if (!profile) return <ProfilePage variant="first-run" onClose={() => {}} />
-  return <Shell />
+  const [view, setView] = useState<View>(PLAN)
+
+  // Nobody created yet: setup is the whole page, and cannot be cancelled.
+  // Finishing it lands on the new profile rather than dropping you into a
+  // planner you have not told anything about yourself yet.
+  if (!profile) {
+    return <ProfileEditor variant="first-run" onClose={() => setView(PROFILE)} />
+  }
+  return <Shell view={view} setView={setView} />
 }
 
-function Shell() {
+function Shell({ view, setView }: { view: View; setView: (view: View) => void }) {
   const profile = useProfile()
-  const [tab, setTab] = useState<TabId>('plan')
-  const [editor, setEditor] = useState<Editor | null>(null)
-  const active = TABS.find((t) => t.id === tab) ?? TABS[0]
+  const tabId = view.kind === 'tab' ? view.id : null
+  const active = TABS.find((t) => t.id === tabId) ?? TABS[0]
 
-  const openTab = (id: TabId) => {
-    setEditor(null)
-    setTab(id)
-  }
+  const openEditor = (variant: 'create' | 'edit', profileId?: string) =>
+    setView({ kind: 'editor', variant, profileId, back: view })
 
   return (
     <div className="app">
-        <header className="topbar">
-          <div className="brand">
-            <strong>Macro Planner</strong>
-            <span>Goals first, food second</span>
-          </div>
+      <header className="topbar">
+        <div className="brand">
+          <strong>Macro Planner</strong>
+          <span>Goals first, food second</span>
+        </div>
 
-          <nav className="nav" aria-label="Sections">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => openTab(t.id)}
-                aria-current={t.id === tab && !editor ? 'page' : undefined}
-              >
-                {t.label}
-              </button>
-            ))}
-          </nav>
+        <nav className="nav" aria-label="Sections">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setView({ kind: 'tab', id: t.id })}
+              aria-current={t.id === tabId ? 'page' : undefined}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
 
-          <ThemeToggle />
-          <DataMenu />
-          <ProfileMenu
-            onCreate={() => setEditor({ kind: 'create' })}
-            onEdit={(id) => setEditor({ kind: 'edit', id })}
+        <ThemeToggle />
+        <DataMenu />
+        <ProfileMenu
+          onViewProfile={() => setView(PROFILE)}
+          onCreate={() => openEditor('create')}
+          onEdit={(id) => openEditor('edit', id)}
+        />
+      </header>
+
+      {/*
+        Keyed by profile: switching people throws away page-local state, so a
+        half-typed weigh-in or a what-if calorie figure never carries across.
+      */}
+      <main className="main" key={view.kind === 'tab' ? profile.id : view.kind}>
+        {view.kind === 'editor' ? (
+          <ProfileEditor
+            variant={view.variant}
+            profileId={view.profileId}
+            onClose={() => setView(view.variant === 'create' ? PROFILE : view.back)}
           />
-        </header>
-
-        {/*
-          Keyed by profile: switching people throws away page-local state, so a
-          half-typed weigh-in or a what-if calorie figure never carries across.
-        */}
-        <main className="main" key={editor ? 'editor' : profile.id}>
-          {editor ? (
-            <ProfilePage
-              variant={editor.kind}
-              profileId={editor.kind === 'edit' ? editor.id : undefined}
-              onClose={() => setEditor(null)}
-            />
-          ) : (
-            active.render()
-          )}
-        </main>
+        ) : view.kind === 'profile' ? (
+          <ProfilePage onEdit={() => openEditor('edit', profile.id)} />
+        ) : (
+          active.render()
+        )}
+      </main>
     </div>
   )
 }

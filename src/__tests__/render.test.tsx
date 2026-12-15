@@ -7,6 +7,7 @@ import { MealsPage } from '../pages/MealsPage'
 import { PlanPage } from '../pages/PlanPage'
 import { WeightPage } from '../pages/WeightPage'
 import App from '../App'
+import { ProfilePage } from '../components/ProfilePage'
 import { buildDemoState } from './fixtures'
 
 const KEY = 'macro-planner:v1'
@@ -42,6 +43,16 @@ describe('pages render without throwing', () => {
   it('renders the whole app shell', () => {
     const html = renderToString(<App />)
     expect(html).toContain('Macro Planner')
+  })
+
+  it('renders the profile overview with what is known about the person', () => {
+    const html = render(<ProfilePage onEdit={() => {}} />)
+    expect(html).toContain('About you')
+    expect(html).toContain('What you are here to do')
+    expect(html).toContain('Where you are')
+    expect(html).toContain('Your bounds')
+    // The demo profile logs weigh-ins but has no body details filled in.
+    expect(html).toContain('Not set')
   })
 
   it('opens on profile setup when nobody exists yet', () => {

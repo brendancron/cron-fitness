@@ -129,8 +129,25 @@ export function fromDateTimeLocal(value: string): string | null {
 /** US formatting throughout, so dates read the same wherever this is opened. */
 export const LOCALE = 'en-US'
 
+/**
+ * A bare `YYYY-MM-DD` is parsed as UTC midnight by `new Date`, so anywhere
+ * west of UTC it renders as the day before — a date of birth typed as the
+ * 18th comes back as the 17th. Pinning it to local midnight keeps a calendar
+ * date the day it was written. Timestamps carry a zone already and are left
+ * alone.
+ */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+export function asLocalDate(iso: string): Date {
+  return new Date(DATE_ONLY.test(iso) ? `${iso}T00:00:00` : iso)
+}
+
 export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', year: 'numeric' })
+  return asLocalDate(iso).toLocaleDateString(LOCALE, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
 }
 
 export function formatDateTime(iso: string): string {

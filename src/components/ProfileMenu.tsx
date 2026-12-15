@@ -27,11 +27,12 @@ function summarize(profile: Profile): string {
 }
 
 interface Props {
+  onViewProfile: () => void
   onCreate: () => void
   onEdit: (id: string) => void
 }
 
-export function ProfileMenu({ onCreate, onEdit }: Props) {
+export function ProfileMenu({ onViewProfile, onCreate, onEdit }: Props) {
   const { state, dispatch } = useStore()
   const profile = useProfile()
   const [open, setOpen] = useState(false)
@@ -75,7 +76,11 @@ export function ProfileMenu({ onCreate, onEdit }: Props) {
 
       {open && (
         <div className="profile-pop" role="menu">
-          <p className="profile-pop-head">Profiles</p>
+          <button type="button" className="btn profile-view" onClick={() => go(onViewProfile)}>
+            <Avatar profile={profile} size="sm" />
+            View your profile
+          </button>
+          <p className="profile-pop-head">Switch to</p>
           {state.profiles.map((p) => (
             <div key={p.id} className={`profile-row${p.id === profile.id ? ' is-current' : ''}`}>
               <button

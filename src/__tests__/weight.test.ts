@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { WeightEntry } from '../types'
 import {
-  changeOver,
   DAY_MS,
+  changeOver,
+  formatDate,
   formatHeight,
   formatWeight,
-  fromFeetInches,
   fromDateTimeLocal,
   fromDisplay,
+  fromFeetInches,
   latestEntry,
   sortEntries,
   toDateTimeLocal,
@@ -192,5 +193,20 @@ describe('height in feet and inches', () => {
     expect(formatHeight(175.26, 'imperial')).toBe('5\'9"')
     expect(formatHeight(182.6, 'imperial')).toBe("6'0\"")
     expect(formatHeight(180, 'metric')).toBe('180 cm')
+  })
+})
+
+describe('formatDate', () => {
+  it('keeps a calendar date on the day it was written', () => {
+    // The bug this guards: `new Date('1992-04-18')` is UTC midnight, which
+    // renders as the 17th anywhere behind UTC.
+    expect(formatDate('1992-04-18')).toBe('Apr 18, 1992')
+    expect(formatDate('2026-01-01')).toBe('Jan 1, 2026')
+    expect(formatDate('2026-12-31')).toBe('Dec 31, 2026')
+  })
+
+  it('still reads a timestamp in local time', () => {
+    const noon = new Date(2026, 4, 9, 12, 0, 0).toISOString()
+    expect(formatDate(noon)).toBe('May 9, 2026')
   })
 })
