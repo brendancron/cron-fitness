@@ -23,5 +23,5 @@ dist-ssr
 *.sln
 *.sw?
 
-# Worktrees are checkouts, not source — but .claude/ is tracked for commands.
-.claude/worktrees/
+# Local Claude Code setup: personal workflow, plus worktree checkouts.
+.claude/
