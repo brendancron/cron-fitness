@@ -14,7 +14,7 @@ import {
 } from '../lib/goals'
 import { formatDate, formatWeight, fromDisplay, toDisplay, weightUnit } from '../lib/weight'
 import { bandFor, bmiFrom, BMI_BANDS } from '../lib/bmi'
-import { signed } from '../lib/format'
+import { sharePercent, signed } from '../lib/format'
 
 const HEALTHY = BMI_BANDS.find((b) => b.id === 'healthy')!
 
@@ -591,10 +591,12 @@ function GoalForm({
                     aria-pressed={pace === option.pace}
                     onClick={() => setPace(option.pace)}
                   >
-                    <span className="pace-name">{PACE_LABELS[direction][option.pace]}</span>
+                    <span className="pace-name">
+                      {PACE_LABELS[direction][option.pace]}
+                      <span className="pace-percent">{sharePercent(option.percentPerWeek)}</span>
+                    </span>
                     <span className="pace-rate">
                       {`${Math.abs(toDisplay(option.rateKgPerWeek, units)).toFixed(2)} ${rateUnit(units)}`}
-                      <span className="pace-percent">{`${option.percentPerWeek.toFixed(2)}%`}</span>
                     </span>
                     <span className="pace-cals">
                       {maintenanceCalories !== null && (
@@ -612,8 +614,9 @@ function GoalForm({
               })}
             </div>
             <span className="hint">
-              Each pace is a share of bodyweight a week, so it eases as you approach the target
-              rather than asking more of a lighter body.
+              A pace is the percentage: a share of bodyweight a week, fixed whatever you weigh. The
+              rate and the calories are what it comes to at your weight today, and they ease as you
+              approach the target rather than asking more of a lighter body.
               {maintenanceCalories === null &&
                 ' Fill in your date of birth, height and a weigh-in to see what each one costs a day.'}
             </span>
