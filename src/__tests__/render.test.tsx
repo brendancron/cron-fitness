@@ -1,0 +1,101 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { renderToString } from 'react-dom/server'
+import { StoreProvider } from '../state/store'
+import { GoalsPage } from '../pages/GoalsPage'
+import { IngredientsPage } from '../pages/IngredientsPage'
+import { MealsPage } from '../pages/MealsPage'
+import { PlanPage } from '../pages/PlanPage'
+import { WeightPage } from '../pages/WeightPage'
+import App from '../App'
+
+/** Minimal localStorage so the store and theme toggle behave as in a browser. */
+beforeAll(() => {
+  const store = new Map<string, string>()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+      clear: () => store.clear(),
+    },
+  })
+})
+
+function render(node: React.ReactElement): string {
+  return renderToString(<StoreProvider>{node}</StoreProvider>)
+}
+
+describe('pages render without throwing', () => {
+  it('renders the whole app shell', () => {
+    const html = renderToString(<App />)
+    expect(html).toContain('Macro Planner')
+  })
+
+  it('renders the goals page with the current targets', () => {
+    const html = render(<GoalsPage />)
+    expect(html).toContain('Macro goals')
+    expect(html).toContain('Daily bounds')
+    expect(html).toContain('at most 2,400 cal')
+    expect(html).toContain('at least 180 g')
+    expect(html).toContain('Starting points')
+  })
+
+  it('renders the ingredients page with the starter pantry', () => {
+    const html = render(<IngredientsPage />)
+    expect(html).toContain('Chicken breast, raw')
+    expect(html).toContain('Add ingredient')
+  })
+
+  it('renders the meals page with a meal selected', () => {
+    const html = render(<MealsPage />)
+    expect(html).toContain('Protein oats')
+    expect(html).toContain('Build the meal')
+  })
+
+  it('renders the plan page with totals, meters and the fit panel', () => {
+    const html = render(<PlanPage />)
+    expect(html).toContain('Training day')
+    expect(html).toContain('Against your bounds')
+    expect(html).toContain('What fits what')
+    // Two meters: the default bounds cover calories and protein only, so carbs
+    // and fat have no scale to measure against and render as plain readouts.
+    expect(html.match(/role="meter"/g)).toHaveLength(2)
+    expect(html.match(/Tracked, no target set/g)).toHaveLength(2)
+    // aria-valuenow must never sit outside the declared range, even when over goal.
+    for (const meter of html.match(/role="meter"[^>]*/g) ?? []) {
+      const now = Number(/aria-valuenow="(\d+)"/.exec(meter)?.[1])
+      const max = Number(/aria-valuemax="(\d+)"/.exec(meter)?.[1])
+      expect(now).toBeLessThanOrEqual(max)
+    }
+  })
+
+  it('renders the weight tracker with a chart and the readings table', () => {
+    const html = render(<WeightPage />)
+    expect(html).toContain('Log a weigh-in')
+    expect(html).toContain('Every reading')
+    // The chart is one labelled figure with a table beside it.
+    expect(html).toContain('<svg')
+    expect(html).toContain('Weight over time:')
+    expect(html).toContain('7-day average')
+    // US units by default.
+    expect(html).toContain('lb')
+  })
+
+  it('offers the backdating control without forcing it on', () => {
+    const html = render(<WeightPage />)
+    expect(html).toContain('Set the date and time myself')
+    expect(html).toContain('Otherwise it is logged as now.')
+    // The datetime input only appears once the override is turned on.
+    expect(html).not.toContain('type="datetime-local"')
+  })
+
+  it('gives every macro meter an accessible name stating its bound', () => {
+    const html = render(<PlanPage />)
+    for (const macro of ['Calories', 'Protein']) {
+      expect(html).toContain(`aria-label="${macro}:`)
+    }
+    expect(html).toContain('at most 2,400 cal"')
+    expect(html).toContain('at least 180 g"')
+  })
+})
