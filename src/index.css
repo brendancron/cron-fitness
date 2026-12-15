@@ -1528,7 +1528,12 @@ td.row-meta {
   gap: 0.4rem;
 }
 
-.bmi-title h3 {
+/*
+  Specific enough to beat `.card-section h3`, which sets a bottom margin and
+  comes later in this file. With that margin in play, `align-items: center`
+  centred the heading's margin box and pushed the icon half a margin low.
+*/
+.bmi .bmi-title h3 {
   margin: 0;
   font-size: 0.95rem;
 }
@@ -1544,15 +1549,17 @@ td.row-meta {
   width: 1.15rem;
   height: 1.15rem;
   padding: 0;
-  font-size: 0.72rem;
-  font-weight: 700;
-  font-style: italic;
-  line-height: 1;
   color: var(--text-secondary);
   background: var(--surface-3);
   border: 1px solid var(--border);
   border-radius: 50%;
   cursor: pointer;
+}
+
+.bmi-info-trigger svg {
+  display: block;
+  width: 0.72rem;
+  height: 0.72rem;
 }
 
 .bmi-info-trigger:hover,

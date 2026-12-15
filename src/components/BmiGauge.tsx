@@ -44,7 +44,21 @@ export function BmiGauge({ bmi }: { bmi: number }) {
             aria-describedby={caveatId}
             onClick={() => setShowCaveat((v) => !v)}
           >
-            <span aria-hidden="true">i</span>
+            {/*
+              Drawn rather than typed: a text "i" centres by font metrics, and
+              an italic one carries a slant and uneven side bearings, so it sat
+              left of the circle it was supposed to be inside.
+            */}
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <circle cx="10" cy="5.6" r="1.25" fill="currentColor" />
+              <path
+                d="M10 9.2v5.4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </svg>
             <span className="sr-only">What BMI does and does not tell you</span>
           </button>
 
