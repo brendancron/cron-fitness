@@ -105,7 +105,10 @@ function Shell({ view, setView }: { view: View; setView: (view: View) => void })
             onClose={() => setView(view.variant === 'create' ? PROFILE : view.back)}
           />
         ) : view.kind === 'profile' ? (
-          <ProfilePage onEdit={() => openEditor('edit', profile.id)} />
+          <ProfilePage
+            onEdit={() => openEditor('edit', profile.id)}
+            onOpenWeight={() => setView({ kind: 'tab', id: 'weight' })}
+          />
         ) : (
           active.render()
         )}

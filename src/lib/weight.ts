@@ -70,7 +70,14 @@ export interface TrendPoint {
  * old reading into today's figure, and two weigh-ins on one day both count.
  * Day-to-day bodyweight is mostly water, so the average is the line to read.
  */
-export function withTrend(entries: WeightEntry[], windowDays = 7): TrendPoint[] {
+/**
+ * Days in the trailing average. Day-to-day bodyweight is mostly water, so a
+ * week's worth is what turns a jagged set of readings into a direction. Shared
+ * so the Weight page and the profile describe the same line.
+ */
+export const TREND_WINDOW = 7
+
+export function withTrend(entries: WeightEntry[], windowDays = TREND_WINDOW): TrendPoint[] {
   const sorted = sortEntries(entries)
   const times = sorted.map((e) => Date.parse(e.at))
   const span = windowDays * DAY_MS

@@ -2,11 +2,13 @@ import { useProfile, useStore } from '../state/useStore'
 import { ageFrom, FOCUS_LABELS, initialOf } from '../lib/profiles'
 import {
   changeOver,
+  DAY_MS,
   formatDate,
   formatHeight,
   formatWeight,
   latestEntry,
   toDisplay,
+  TREND_WINDOW,
   weightUnit,
   withTrend,
 } from '../lib/weight'
@@ -14,6 +16,7 @@ import { describeGoal, MACRO_KEYS, MACRO_LABELS, MACRO_UNITS } from '../lib/macr
 import { plural, signed } from '../lib/format'
 import { SEX_LABELS } from '../lib/tdee'
 import { FocusIcon } from './FocusIcon'
+import { WeightChart } from './WeightChart'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -27,11 +30,18 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 const UNSET = <span className="hint">Not set</span>
 
 /**
+ * The profile shows a recent window rather than everything: it is a glance at
+ * where you are heading, and the Weight tab is where the whole history and the
+ * other ranges live.
+ */
+const CHART_DAYS = 90
+
+/**
  * Where a profile lives once it exists: what has been said about this person,
  * and where their numbers currently stand. Read-only — everything here is
  * changed on the screen that owns it.
  */
-export function ProfilePage({ onEdit }: { onEdit: () => void }) {
+export function ProfilePage({ onEdit, onOpenWeight }: { onEdit: () => void; onOpenWeight: () => void }) {
   const profile = useProfile()
   const { state } = useStore()
 
@@ -43,10 +53,17 @@ export function ProfilePage({ onEdit }: { onEdit: () => void }) {
   const change = changeOver(trend, 30)
   const changeShown =
     change === null ? null : `${signed(toDisplay(change, profile.units), 1)} ${weightUnit(profile.units)}`
+  // The window is measured back from the latest reading, not from today: if
+  // nobody has weighed in for six months, their last 90 days of history is
+  // worth more than an empty frame. It also keeps this render pure.
+  const newest = trend[trend.length - 1]?.time ?? 0
+  const recent = trend.filter((p) => p.time >= newest - CHART_DAYS * DAY_MS)
+  // One point draws nothing useful, so fall back to the whole history.
+  const chartPoints = recent.length > 1 ? recent : trend
 
   return (
     <div className="profile-page">
-      <div className="profile-page-card">
+      <div className="profile-page-card profile-page-wide">
         {/*
           Name and body are one card: the heading is the person, so a second
           "About you" below it was labelling what the name already said.
@@ -99,32 +116,61 @@ export function ProfilePage({ onEdit }: { onEdit: () => void }) {
           )}
         </div>
 
+        {/*
+          Weight is the first metric tracked here, and for now the only one.
+          It gets a card of its own rather than a line in a summary, so that
+          adding the next metric is adding a card beside it.
+        */}
         <div className="card">
-          <h2>Where you are</h2>
-          <dl className="profile-facts">
-            <Row label="Latest weigh-in">
-              {latest ? (
-                `${formatWeight(latest.kg, profile.units)} · ${formatDate(latest.at)}`
-              ) : (
-                UNSET
-              )}
-            </Row>
-            <Row label="Readings logged">{plural(profile.weights.length, 'weigh-in')}</Row>
-            <Row label="30-day trend">
-              {changeShown ?? <span className="hint">Not enough history yet</span>}
-            </Row>
-            <Row label="Meal plans">{plural(profile.plans.length, 'plan')}</Row>
-          </dl>
+          <div className="card-head">
+            <h2>Weight</h2>
+            <button type="button" className="btn btn-sm" onClick={onOpenWeight}>
+              {profile.weights.length === 0 ? 'Log your first weigh-in' : 'Log a weigh-in'}
+            </button>
+          </div>
+
+          {profile.weights.length === 0 ? (
+            <p className="empty">
+              Nothing logged yet. The chart starts with your first weigh-in.
+            </p>
+          ) : (
+            <>
+              <dl className="profile-facts">
+                <Row label="Latest">
+                  {latest ? `${formatWeight(latest.kg, profile.units)}` : UNSET}
+                </Row>
+                <Row label="As of">{latest ? formatDate(latest.at) : UNSET}</Row>
+                <Row label="30-day change">
+                  {changeShown ?? <span className="hint">Not enough history yet</span>}
+                </Row>
+                <Row label="Readings logged">{plural(profile.weights.length, 'weigh-in')}</Row>
+              </dl>
+
+              <div className="profile-chart">
+                <WeightChart
+                  points={chartPoints}
+                  units={profile.units}
+                  windowDays={TREND_WINDOW}
+                />
+              </div>
+              <p className="hint profile-chart-note">
+                Dots are weigh-ins, the line the {TREND_WINDOW}-day average, over the{' '}
+                {CHART_DAYS} days up to your latest reading. The Weight tab has the full history
+                and other ranges.
+              </p>
+            </>
+          )}
         </div>
 
         <div className="card">
-          <h2>Your bounds</h2>
+          <h2>Goals and plans</h2>
           <dl className="profile-facts">
             {MACRO_KEYS.map((macro) => (
               <Row key={macro} label={MACRO_LABELS[macro]}>
                 {describeGoal(profile.goals[macro], MACRO_UNITS[macro])}
               </Row>
             ))}
+            <Row label="Meal plans">{plural(profile.plans.length, 'plan')}</Row>
           </dl>
         </div>
       </div>

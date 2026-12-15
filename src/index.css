@@ -1400,3 +1400,26 @@ td.row-meta {
   padding-top: 1rem;
   border-top: 1px solid var(--border);
 }
+
+/* The chart scales to the card rather than the card to the chart. */
+.profile-chart {
+  margin-top: 1rem;
+}
+
+.profile-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.profile-chart-note {
+  margin: 0.5rem 0 0;
+}
+
+/*
+  The overview is wider than the editor it shares a layout with: it carries a
+  chart, and at the form's width the four body facts spilled onto two rows.
+*/
+.profile-page-wide {
+  width: min(48rem, 100%);
+}
