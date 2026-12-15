@@ -1681,7 +1681,15 @@ td.row-meta {
 }
 
 .pace-rate {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* The share the rate is of bodyweight — what the pace actually is. */
+.pace-percent {
+  color: var(--text-secondary);
 }
 
 /* What the pace costs a day: the intake, then the budget it is built from. */

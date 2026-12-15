@@ -593,8 +593,8 @@ function GoalForm({
                   >
                     <span className="pace-name">{PACE_LABELS[direction][option.pace]}</span>
                     <span className="pace-rate">
-                      {Math.abs(toDisplay(option.rateKgPerWeek, units)).toFixed(2)}{' '}
-                      {rateUnit(units)}
+                      {`${Math.abs(toDisplay(option.rateKgPerWeek, units)).toFixed(2)} ${rateUnit(units)}`}
+                      <span className="pace-percent">{`${option.percentPerWeek.toFixed(2)}%`}</span>
                     </span>
                     <span className="pace-cals">
                       {maintenanceCalories !== null && (

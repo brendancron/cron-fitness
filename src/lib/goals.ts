@@ -257,6 +257,8 @@ export interface PaceOption {
   pace: Pace
   /** Signed kilograms a week at this pace, for this body. */
   rateKgPerWeek: number
+  /** The share of bodyweight that rate is, which is what the pace really is. */
+  percentPerWeek: number
   weeks: number | null
   etaIso: string | null
 }
@@ -278,16 +280,20 @@ export function paceOptions(
   if (direction === 'maintain' || currentKg === null) return []
   return PACES.map((pace) => {
     const rateKgPerWeek = paceRate(pace, direction, currentKg) as number
-    if (targetKg === null) return { pace, rateKgPerWeek, weeks: null, etaIso: null }
+    const percentPerWeek = PACE_PERCENT[direction][pace]
+    if (targetKg === null) {
+      return { pace, rateKgPerWeek, percentPerWeek, weeks: null, etaIso: null }
+    }
     const remaining = targetKg - currentKg
     const arrived = direction === 'lose' ? remaining >= 0 : remaining <= 0
     if (arrived || Math.sign(remaining) !== Math.sign(rateKgPerWeek)) {
-      return { pace, rateKgPerWeek, weeks: null, etaIso: null }
+      return { pace, rateKgPerWeek, percentPerWeek, weeks: null, etaIso: null }
     }
     const weeks = remaining / rateKgPerWeek
     return {
       pace,
       rateKgPerWeek,
+      percentPerWeek,
       weeks,
       etaIso: new Date(now.getTime() + weeks * WEEK_MS).toISOString(),
     }
