@@ -1,9 +1,9 @@
-import type { GoalDirection, WeightGoal } from '../types'
+import type { GoalDirection, Pace, WeightGoal } from '../types'
 import type { TrendPoint } from './weight'
 import { changeOver, DAY_MS } from './weight'
 import { BMI_BANDS } from './bmi'
 
-export type { GoalDirection, WeightGoal }
+export type { GoalDirection, Pace, WeightGoal }
 
 /**
  * The goals layer: what a metric is supposed to do, sitting between the
@@ -25,10 +25,46 @@ export const KCAL_PER_KG = 7700
 
 export const WEEK_MS = 7 * DAY_MS
 
-export function signedRate(goal: Pick<WeightGoal, 'direction' | 'rateKgPerWeek'>): number | null {
-  if (goal.rateKgPerWeek === null) return null
+/**
+ * Each pace as a share of bodyweight per week.
+ *
+ * A gain is held to a far slower standard than a loss: fat can be shed much
+ * faster than muscle can be built, so a surplus run at loss speeds arrives
+ * mostly as fat. `medium` is the suggested one in both directions.
+ */
+export const PACE_PERCENT: Record<Exclude<GoalDirection, 'maintain'>, Record<Pace, number>> = {
+  lose: { mild: 0.25, medium: 0.5, aggressive: 1 },
+  gain: { mild: 0.125, medium: 0.25, aggressive: 0.5 },
+}
+
+export const PACES: Pace[] = ['mild', 'medium', 'aggressive']
+export const SUGGESTED_PACE: Pace = 'medium'
+
+export const PACE_NOTES: Record<Pace, string> = {
+  mild: 'Slow, and the easiest to keep to.',
+  medium: 'The usual suggestion, and the one most plans assume.',
+  aggressive: 'Demanding to hold, and harder on lean mass.',
+}
+
+/** What a pace works out to, in kilos a week, for a body of this weight. */
+export function paceRate(
+  pace: Pace,
+  direction: GoalDirection,
+  bodyKg: number,
+): number | null {
+  if (direction === 'maintain' || !(bodyKg > 0)) return null
+  const percent = PACE_PERCENT[direction][pace]
+  const magnitude = (percent / 100) * bodyKg
+  return direction === 'lose' ? -magnitude : magnitude
+}
+
+export function signedRate(
+  goal: Pick<WeightGoal, 'direction' | 'pace'>,
+  bodyKg: number | null,
+): number | null {
   if (goal.direction === 'maintain') return 0
-  return goal.direction === 'lose' ? -Math.abs(goal.rateKgPerWeek) : Math.abs(goal.rateKgPerWeek)
+  if (goal.pace === null || bodyKg === null) return null
+  return paceRate(goal.pace, goal.direction, bodyKg)
 }
 
 /**
@@ -93,7 +129,7 @@ export function resolveGoal(
     }
   }
 
-  const rate = signedRate(goal)
+  const rate = signedRate(goal, currentKg)
 
   // A speed with nowhere to be is a legitimate goal; it just never finishes.
   if (targetKg === null) {
@@ -131,12 +167,9 @@ export function resolveGoal(
 
   if (rate === null) return { ...base, status: 'underdetermined', targetKg, remainingKg }
 
-  // Standing still never arrives. Pointing the wrong way cannot happen: the
-  // rate takes its sign from the direction, and a target already behind you in
-  // that direction was caught as achieved above.
-  if (rate === 0) {
-    return { ...base, status: 'unreachable', targetKg, rateKgPerWeek: rate, remainingKg }
-  }
+  // Nothing here can fail to arrive: every pace is a positive share of
+  // bodyweight, the sign comes from the direction, and a target already behind
+  // you was caught as achieved above. `unreachable` belongs to the date path.
 
   const weeks = remainingKg / rate
   return {
@@ -150,63 +183,63 @@ export function resolveGoal(
   }
 }
 
-export type RateBand = 'gentle' | 'typical' | 'brisk' | 'aggressive'
+/**
+ * Which pace a rate corresponds to for a given body, or `beyond` when it is
+ * faster than any of them.
+ *
+ * One vocabulary on purpose: the presets a person picks from and the judgement
+ * passed on a rate are the same three words, so there is nothing to reconcile
+ * between what was chosen and what it is called afterwards.
+ */
+export type PaceBand = Pace | 'beyond'
 
-export interface RateVerdict {
-  band: RateBand
+export interface PaceVerdict {
+  band: PaceBand
   /** Share of bodyweight per week, as a percentage. */
   percentPerWeek: number
   note: string
 }
 
-/**
- * Where a rate sits against the usual guidance, as a share of bodyweight
- * rather than an absolute — the same pounds per week asks more of a lighter
- * person, and asks more every week as weight comes off.
- *
- * Descriptive on purpose. The app names the band and leaves the choice alone.
- */
-export function rateVerdict(
+export function paceVerdict(
   rateKgPerWeek: number,
   bodyKg: number,
   direction: GoalDirection,
-): RateVerdict | null {
+): PaceVerdict | null {
   if (!(bodyKg > 0) || direction === 'maintain' || rateKgPerWeek === 0) return null
   const percentPerWeek = (Math.abs(rateKgPerWeek) / bodyKg) * 100
+  const thresholds = PACE_PERCENT[direction]
 
-  if (direction === 'gain') {
-    // Lean gain is far slower than loss; past roughly 0.5% a week the surplus
-    // mostly arrives as fat.
-    if (percentPerWeek <= 0.125) {
-      return { band: 'gentle', percentPerWeek, note: 'Slow, and most of it tends to be lean.' }
-    }
-    if (percentPerWeek <= 0.3) {
-      return { band: 'typical', percentPerWeek, note: 'The usual range for a lean gain.' }
-    }
-    if (percentPerWeek <= 0.5) {
-      return { band: 'brisk', percentPerWeek, note: 'Fast for a gain; expect more fat with it.' }
-    }
+  const band = PACES.find((pace) => percentPerWeek <= thresholds[pace] + 1e-9)
+  if (!band) {
     return {
-      band: 'aggressive',
+      band: 'beyond',
       percentPerWeek,
-      note: 'Beyond what muscle can be built at; the rest is fat.',
+      note: 'Faster than any of the usual paces. Worth discussing with a clinician.',
     }
   }
+  return { band, percentPerWeek, note: PACE_NOTES[band] }
+}
 
-  if (percentPerWeek <= 0.5) {
-    return { band: 'gentle', percentPerWeek, note: 'Easy to hold, and easy on lean mass.' }
-  }
-  if (percentPerWeek <= 1) {
-    return { band: 'typical', percentPerWeek, note: 'The range usually suggested for fat loss.' }
-  }
-  if (percentPerWeek <= 1.5) {
-    return { band: 'brisk', percentPerWeek, note: 'Demanding, and harder on lean mass.' }
-  }
-  return {
-    band: 'aggressive',
-    percentPerWeek,
-    note: 'Well above the usual guidance. Worth discussing with a clinician.',
-  }
+/**
+ * Where a healthy BMI puts you, as a goal to start from.
+ *
+ * Above the band it suggests coming down to its top edge, and below it suggests
+ * coming up to the bottom — the near edge, not the middle, because the first
+ * target worth setting is the one that reaches the range. Inside the band it
+ * suggests holding where you are. A suggestion in every case: BMI cannot tell
+ * muscle from fat, so the number a person settles on is theirs.
+ */
+export function recommendedGoal(
+  heightCm: number | null,
+  currentKg: number | null,
+): { direction: GoalDirection; targetKg: number } | null {
+  if (heightCm === null || currentKg === null) return null
+  const range = healthyWeightRange(heightCm)
+  if (!range) return null
+  const [lo, hi] = range
+  if (currentKg > hi) return { direction: 'lose', targetKg: hi }
+  if (currentKg < lo) return { direction: 'gain', targetKg: lo }
+  return { direction: 'maintain', targetKg: currentKg }
 }
 
 /**

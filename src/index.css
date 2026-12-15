@@ -1629,3 +1629,14 @@ td.row-meta {
   font-weight: 600;
   text-transform: capitalize;
 }
+
+/* A chip that carries a value beside its name, as the pace options do. */
+.chips-wrap {
+  flex-wrap: wrap;
+}
+
+.chip-aside {
+  margin-left: 0.4rem;
+  font-weight: 400;
+  opacity: 0.75;
+}

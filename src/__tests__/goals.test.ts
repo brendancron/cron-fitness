@@ -3,7 +3,10 @@ import {
   dailyEnergyDelta,
   healthyWeightRange,
   observedRate,
-  rateVerdict,
+  paceRate,
+  paceVerdict,
+  PACE_PERCENT,
+  recommendedGoal,
   resolveGoal,
   signedRate,
   type WeightGoal,
@@ -17,7 +20,7 @@ function goal(patch: Partial<WeightGoal> = {}): WeightGoal {
   return {
     direction: 'lose',
     targetKg: null,
-    rateKgPerWeek: null,
+    pace: null,
     byDate: null,
     toleranceKg: 1,
     startKg: null,
@@ -27,13 +30,34 @@ function goal(patch: Partial<WeightGoal> = {}): WeightGoal {
 }
 
 describe('signedRate', () => {
-  it('takes its sign from the direction, not the number', () => {
-    expect(signedRate({ direction: 'lose', rateKgPerWeek: 0.45 })).toBeCloseTo(-0.45, 5)
-    expect(signedRate({ direction: 'gain', rateKgPerWeek: 0.45 })).toBeCloseTo(0.45, 5)
-    // A magnitude typed with a stray minus still means what the direction says.
-    expect(signedRate({ direction: 'lose', rateKgPerWeek: -0.45 })).toBeCloseTo(-0.45, 5)
-    expect(signedRate({ direction: 'maintain', rateKgPerWeek: 0.45 })).toBe(0)
-    expect(signedRate({ direction: 'lose', rateKgPerWeek: null })).toBeNull()
+  it('takes its sign from the direction and its size from the body', () => {
+    // 0.5% of 86 kg is 0.43 kg; the same pace on a lighter body is less.
+    expect(signedRate({ direction: 'lose', pace: 'medium' }, 86)).toBeCloseTo(-0.43, 5)
+    expect(signedRate({ direction: 'gain', pace: 'medium' }, 86)).toBeCloseTo(0.215, 5)
+    expect(signedRate({ direction: 'maintain', pace: 'medium' }, 86)).toBe(0)
+    expect(signedRate({ direction: 'lose', pace: null }, 86)).toBeNull()
+    expect(signedRate({ direction: 'lose', pace: 'medium' }, null)).toBeNull()
+  })
+
+  it('eases as the body gets lighter, which a fixed rate would not', () => {
+    const start = signedRate({ direction: 'lose', pace: 'medium' }, 100)!
+    const later = signedRate({ direction: 'lose', pace: 'medium' }, 80)!
+    expect(Math.abs(later)).toBeLessThan(Math.abs(start))
+    // Still the same share of bodyweight either way.
+    expect(Math.abs(start) / 100).toBeCloseTo(Math.abs(later) / 80, 10)
+  })
+})
+
+describe('paceRate', () => {
+  it('holds a gain to half the share of a loss', () => {
+    expect(PACE_PERCENT.gain.medium).toBe(PACE_PERCENT.lose.medium / 2)
+    expect(paceRate('medium', 'gain', 80)).toBeCloseTo(0.2, 5)
+    expect(paceRate('medium', 'lose', 80)).toBeCloseTo(-0.4, 5)
+  })
+
+  it('has no rate for maintaining or for a body of no weight', () => {
+    expect(paceRate('medium', 'maintain', 80)).toBeNull()
+    expect(paceRate('medium', 'lose', 0)).toBeNull()
   })
 })
 
@@ -47,12 +71,14 @@ describe('dailyEnergyDelta', () => {
 })
 
 describe('resolveGoal', () => {
-  it('derives the date from a target and a rate', () => {
-    const r = resolveGoal(goal({ targetKg: 80, rateKgPerWeek: 0.5 }), 86, NOW)
+  it('derives the date from a target and a pace', () => {
+    // Medium loss is 0.5% of 86 kg, so 0.43 a week, so six kilos takes 14.
+    const r = resolveGoal(goal({ targetKg: 80, pace: 'medium' }), 86, NOW)
     expect(r.status).toBe('resolved')
     expect(r.remainingKg).toBeCloseTo(-6, 5)
-    expect(r.weeks).toBeCloseTo(12, 5)
-    expect(r.etaIso?.slice(0, 10)).toBe('2027-03-09')
+    expect(r.rateKgPerWeek).toBeCloseTo(-0.43, 5)
+    expect(r.weeks).toBeCloseTo(13.95, 2)
+    expect(r.etaIso?.slice(0, 7)).toBe('2027-03')
   })
 
   it('derives the rate from a target and a date', () => {
@@ -69,16 +95,16 @@ describe('resolveGoal', () => {
   })
 
   it('accepts a rate with no destination as open-ended', () => {
-    const r = resolveGoal(goal({ rateKgPerWeek: 0.5 }), 86, NOW)
+    const r = resolveGoal(goal({ pace: 'medium' }), 86, NOW)
     expect(r.status).toBe('open-ended')
-    expect(r.rateKgPerWeek).toBeCloseTo(-0.5, 5)
+    expect(r.rateKgPerWeek).toBeCloseTo(-0.43, 5)
     expect(r.etaIso).toBeNull()
   })
 
   it('knows when the target is already met', () => {
-    expect(resolveGoal(goal({ targetKg: 80, rateKgPerWeek: 0.5 }), 79, NOW).status).toBe('achieved')
+    expect(resolveGoal(goal({ targetKg: 80, pace: 'medium' }), 79, NOW).status).toBe('achieved')
     expect(
-      resolveGoal(goal({ direction: 'gain', targetKg: 80, rateKgPerWeek: 0.2 }), 81, NOW).status,
+      resolveGoal(goal({ direction: 'gain', targetKg: 80, pace: 'medium' }), 81, NOW).status,
     ).toBe('achieved')
   })
 
@@ -86,14 +112,15 @@ describe('resolveGoal', () => {
     // Wanting to gain to 80 from 86 is not a goal pointing the wrong way, it
     // is a goal already satisfied. Direction decides which side counts.
     expect(
-      resolveGoal(goal({ direction: 'gain', targetKg: 80, rateKgPerWeek: 0.5 }), 86, NOW).status,
+      resolveGoal(goal({ direction: 'gain', targetKg: 80, pace: 'medium' }), 86, NOW).status,
     ).toBe('achieved')
   })
 
-  it('refuses to project a goal going nowhere', () => {
-    const r = resolveGoal(goal({ targetKg: 80, rateKgPerWeek: 0 }), 86, NOW)
-    expect(r.status).toBe('unreachable')
-    expect(r.weeks).toBeNull()
+  it('has no way to stand still once a pace is chosen', () => {
+    // Every pace is a positive share of bodyweight, so a goal cannot be set to
+    // go nowhere. Not choosing one at all is underdetermined, not unreachable,
+    // and only a date already past is truly unreachable.
+    expect(resolveGoal(goal({ targetKg: 80, pace: null }), 86, NOW).status).toBe('underdetermined')
   })
 
   it('treats a deadline in the past as unreachable', () => {
@@ -110,29 +137,56 @@ describe('resolveGoal', () => {
   })
 })
 
-describe('rateVerdict', () => {
-  it('measures a rate against bodyweight, not in absolute terms', () => {
-    // The same half-kilo a week asks more of a lighter person.
-    expect(rateVerdict(-0.5, 100, 'lose')?.band).toBe('gentle')
-    expect(rateVerdict(-0.5, 60, 'lose')?.band).toBe('typical')
-    expect(rateVerdict(-0.5, 40, 'lose')?.band).toBe('brisk')
-    expect(rateVerdict(-0.5, 30, 'lose')?.band).toBe('aggressive')
+describe('paceVerdict', () => {
+  it('names a rate with the same words the presets are chosen by', () => {
+    // One vocabulary: what you picked and what it is called agree.
+    expect(paceVerdict(paceRate('mild', 'lose', 80)!, 80, 'lose')?.band).toBe('mild')
+    expect(paceVerdict(paceRate('medium', 'lose', 80)!, 80, 'lose')?.band).toBe('medium')
+    expect(paceVerdict(paceRate('aggressive', 'lose', 80)!, 80, 'lose')?.band).toBe('aggressive')
   })
 
-  it('holds a gain to a much slower standard than a loss', () => {
-    // 0.2 kg/wk at 80 kg is 0.25% — an ordinary lean gain, but barely half the
-    // pace of an easy loss.
-    expect(rateVerdict(0.2, 80, 'gain')?.band).toBe('typical')
-    expect(rateVerdict(0.2, 80, 'lose')?.band).toBe('gentle')
-    // The same rate that is gentle going down is brisk going up.
-    expect(rateVerdict(0.3, 80, 'gain')?.band).toBe('brisk')
-    expect(rateVerdict(0.3, 80, 'lose')?.band).toBe('gentle')
+  it('marks anything faster than the fastest preset as beyond it', () => {
+    const v = paceVerdict(-1.2, 80, 'lose')
+    expect(v?.band).toBe('beyond')
+    expect(v?.note).toMatch(/clinician/)
+  })
+
+  it('judges the same rate differently going up and going down', () => {
+    // 0.25 kg/wk at 80 kg is 0.31%: an ordinary loss, but a fast gain.
+    expect(paceVerdict(-0.25, 80, 'lose')?.band).toBe('medium')
+    expect(paceVerdict(0.25, 80, 'gain')?.band).toBe('aggressive')
   })
 
   it('has nothing to say about maintaining or standing still', () => {
-    expect(rateVerdict(0, 80, 'lose')).toBeNull()
-    expect(rateVerdict(-0.5, 80, 'maintain')).toBeNull()
-    expect(rateVerdict(-0.5, 0, 'lose')).toBeNull()
+    expect(paceVerdict(0, 80, 'lose')).toBeNull()
+    expect(paceVerdict(-0.5, 80, 'maintain')).toBeNull()
+    expect(paceVerdict(-0.5, 0, 'lose')).toBeNull()
+  })
+})
+
+describe('recommendedGoal', () => {
+  it('suggests the near edge of the healthy band, not its middle', () => {
+    // 86 kg at 180 cm is above the band, which tops out at 81.
+    const r = recommendedGoal(180, 86)
+    expect(r?.direction).toBe('lose')
+    expect(r?.targetKg).toBeCloseTo(81, 1)
+  })
+
+  it('suggests coming up to the bottom edge from below it', () => {
+    const r = recommendedGoal(180, 55)
+    expect(r?.direction).toBe('gain')
+    expect(r?.targetKg).toBeCloseTo(59.94, 1)
+  })
+
+  it('suggests holding where you are when already inside the band', () => {
+    const r = recommendedGoal(180, 70)
+    expect(r?.direction).toBe('maintain')
+    expect(r?.targetKg).toBe(70)
+  })
+
+  it('has nothing to suggest without a height or a weight', () => {
+    expect(recommendedGoal(null, 86)).toBeNull()
+    expect(recommendedGoal(180, null)).toBeNull()
   })
 })
 

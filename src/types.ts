@@ -173,12 +173,20 @@ export const PROFILE_COLORS: ProfileColor[] = ['rose', 'amber', 'green', 'teal',
  */
 export type GoalDirection = 'lose' | 'gain' | 'maintain'
 
+/** How hard a goal pushes. `medium` is the one suggested. */
+export type Pace = 'mild' | 'medium' | 'aggressive'
+
 export interface WeightGoal {
   direction: GoalDirection
   /** Kilograms. Null for an open-ended rate goal with no destination. */
   targetKg: number | null
-  /** Magnitude in kg per week; `direction` carries the sign. Null if a date was pinned instead. */
-  rateKgPerWeek: number | null
+  /**
+   * How hard to push, as a named share of bodyweight rather than a fixed
+   * number of kilos. Stored this way so the rate follows the body down: a
+   * pound a week asks more of a lighter person every week it continues.
+   * Null when a date was pinned instead.
+   */
+  pace: Pace | null
   /** ISO date to arrive by, pinned instead of a rate. */
   byDate: string | null
   /** Half-width of the band a maintain goal holds, in kg. */

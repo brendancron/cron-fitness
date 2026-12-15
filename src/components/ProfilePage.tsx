@@ -1,12 +1,11 @@
 import { useProfile, useStore } from '../state/useStore'
 import { ageFrom, FOCUS_LABELS, initialOf } from '../lib/profiles'
-import { formatDate, formatHeight, latestEntry, withTrend } from '../lib/weight'
+import { formatDate, formatHeight } from '../lib/weight'
 import { describeGoal, MACRO_KEYS, MACRO_LABELS, MACRO_UNITS } from '../lib/macros'
 import { plural } from '../lib/format'
 import { SEX_LABELS } from '../lib/tdee'
 import { FocusIcon } from './FocusIcon'
 import { WeightCard } from './WeightCard'
-import { WeightGoalCard } from './WeightGoalCard'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -27,7 +26,7 @@ const UNSET = <span className="hint">Not set</span>
  */
 export function ProfilePage({ onEdit, onOpenWeight }: { onEdit: () => void; onOpenWeight: () => void }) {
   const profile = useProfile()
-  const { state, dispatch } = useStore()
+  const { state } = useStore()
 
   const age = ageFrom(profile.body.dob)
 
@@ -98,20 +97,6 @@ export function ProfilePage({ onEdit, onOpenWeight }: { onEdit: () => void; onOp
           onLogWeight={onOpenWeight}
         />
 
-        {/*
-          The goal is its own layer, not part of the metric: the readings say
-          where you are, the goal says what they are supposed to do, and only
-          the goal hands a figure to a plan.
-        */}
-        <WeightGoalCard
-          goal={profile.weightGoal}
-          currentKg={latestEntry(profile.weights)?.kg ?? null}
-          heightCm={profile.body.heightCm}
-          units={profile.units}
-          points={withTrend(profile.weights)}
-          onSave={(goal) => dispatch({ type: 'weightGoal/set', goal })}
-          onClear={() => dispatch({ type: 'weightGoal/clear' })}
-        />
 
         <div className="card">
           <h2>Goals and plans</h2>

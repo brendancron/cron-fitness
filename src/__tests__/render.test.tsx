@@ -132,7 +132,7 @@ describe('pages render without throwing', () => {
         goal={{
           direction: 'lose',
           targetKg: 80,
-          rateKgPerWeek: null,
+          pace: null,
           byDate: null,
           toleranceKg: 1,
           startKg: 86,
@@ -156,7 +156,7 @@ describe('pages render without throwing', () => {
         goal={{
           direction: 'lose',
           targetKg: 80,
-          rateKgPerWeek: 0.4536,
+          pace: 'medium',
           byDate: null,
           toleranceKg: 1,
           startKg: 86,
@@ -171,7 +171,8 @@ describe('pages render without throwing', () => {
       />,
     )
     expect(html).toContain('asks of a plan')
-    expect(html).toContain('499')
+    // Medium loss at 86 kg is 0.43 a week, so about 473 cal a day.
+    expect(html).toContain('473')
     expect(html).toContain('Intended against observed')
   })
 

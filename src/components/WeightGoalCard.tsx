@@ -1,12 +1,16 @@
 import { useState } from 'react'
-import type { GoalDirection, UnitSystem, WeightGoal } from '../types'
+import type { GoalDirection, Pace, UnitSystem, WeightGoal } from '../types'
 import type { TrendPoint } from '../lib/weight'
 import {
   dailyEnergyDelta,
   healthyWeightRange,
   observedRate,
-  rateVerdict,
+  paceRate,
+  paceVerdict,
+  PACES,
+  recommendedGoal,
   resolveGoal,
+  SUGGESTED_PACE,
 } from '../lib/goals'
 import { formatDate, formatWeight, fromDisplay, toDisplay, weightUnit } from '../lib/weight'
 import { signed } from '../lib/format'
@@ -17,6 +21,12 @@ const DIRECTIONS: { id: GoalDirection; label: string }[] = [
   { id: 'gain', label: 'Gain' },
 ]
 
+const PACE_LABELS: Record<Pace, string> = {
+  mild: 'Mild',
+  medium: 'Medium',
+  aggressive: 'Aggressive',
+}
+
 /** How the trend is read back, in days. Long enough to outlast water weight. */
 const OBSERVED_WINDOW = 28
 
@@ -24,9 +34,13 @@ function rateUnit(units: UnitSystem): string {
   return `${weightUnit(units)}/week`
 }
 
-/** A rate in the person's units, to one decimal. */
-function formatRate(kgPerWeek: number, units: UnitSystem): string {
-  return `${Math.abs(toDisplay(kgPerWeek, units)).toFixed(2)} ${rateUnit(units)}`
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="profile-fact">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
 }
 
 interface Props {
@@ -43,9 +57,9 @@ interface Props {
  * The goals layer for weight.
  *
  * A goal is a triangle — destination, speed, deadline — of which two are
- * pinned and the third is worked out. The card shows which corner is missing
- * rather than filling it in, because only the speed produces a calorie figure
- * and guessing one would be deciding the person's plan for them.
+ * pinned and the third worked out. Only the speed produces a calorie figure,
+ * so a destination on its own is reported as incomplete rather than quietly
+ * given a pace.
  */
 export function WeightGoalCard({
   goal,
@@ -86,10 +100,12 @@ export function WeightGoalCard({
   const intended = resolution.rateKgPerWeek
   const actual = observedRate(points, OBSERVED_WINDOW)
   const verdict =
-    intended !== null && currentKg !== null ? rateVerdict(intended, currentKg, goal.direction) : null
+    intended !== null && currentKg !== null
+      ? paceVerdict(intended, currentKg, goal.direction)
+      : null
 
   return (
-    <div className="card">
+    <section className="card">
       <div className="card-head">
         <h2>Weight goal</h2>
         <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
@@ -100,35 +116,36 @@ export function WeightGoalCard({
       <p className="goal-statement">
         {goal.direction === 'maintain' ? (
           <>
-            Hold <strong>{goal.targetKg !== null ? formatWeight(goal.targetKg, units) : '—'}</strong>
-            {goal.toleranceKg > 0 && <> within {formatRate(goal.toleranceKg, units).split('/')[0]}</>}
+            Hold{' '}
+            <strong>{goal.targetKg !== null ? formatWeight(goal.targetKg, units) : '—'}</strong>
           </>
         ) : (
           <>
             {goal.direction === 'lose' ? 'Lose' : 'Gain'} to{' '}
-            <strong>{goal.targetKg !== null ? formatWeight(goal.targetKg, units) : 'no target'}</strong>
-            {intended !== null && intended !== 0 && <> at {formatRate(intended, units)}</>}
+            <strong>
+              {goal.targetKg !== null ? formatWeight(goal.targetKg, units) : 'no target'}
+            </strong>
+            {goal.pace && <> at a {PACE_LABELS[goal.pace].toLowerCase()} pace</>}
+            {intended !== null && intended !== 0 && (
+              <>, {Math.abs(toDisplay(intended, units)).toFixed(2)} {rateUnit(units)}</>
+            )}
           </>
         )}
       </p>
 
       {resolution.status === 'underdetermined' && (
         <p className="hint hint-error">
-          A destination on its own cannot produce a plan. Add a rate, or a date to arrive by, and
+          A destination on its own cannot produce a plan. Pick a pace, or a date to arrive by, and
           the other one follows.
         </p>
       )}
       {resolution.status === 'unreachable' && (
         <p className="hint hint-error">
-          {goal.byDate
-            ? 'That date has passed. Pick a later one, or set a rate instead.'
-            : 'A rate of zero never arrives. Set a pace, or switch to maintaining.'}
+          That date has passed. Pick a later one, or choose a pace instead.
         </p>
       )}
       {resolution.status === 'achieved' && (
-        <p className="hint">
-          Target reached. Switch to maintaining to hold it, or set a new one.
-        </p>
+        <p className="hint">Target reached. Switch to maintaining to hold it, or set a new one.</p>
       )}
 
       <dl className="profile-facts">
@@ -137,15 +154,15 @@ export function WeightGoalCard({
         )}
         {resolution.weeks !== null && resolution.weeks > 0 && (
           <Fact label="At this pace">
-            {resolution.weeks < 1.5
-              ? 'About a week'
-              : `About ${Math.round(resolution.weeks)} weeks`}
+            {resolution.weeks < 1.5 ? 'About a week' : `About ${Math.round(resolution.weeks)} weeks`}
           </Fact>
         )}
         {resolution.etaIso && <Fact label="Arrives">{formatDate(resolution.etaIso)}</Fact>}
         {verdict && (
           <Fact label="Pace">
-            <span className={`goal-band is-${verdict.band}`}>{verdict.band}</span>{' '}
+            <span className="goal-band">
+              {verdict.band === 'beyond' ? 'Beyond aggressive' : PACE_LABELS[verdict.band]}
+            </span>{' '}
             <span className="hint">{verdict.percentPerWeek.toFixed(2)}% of bodyweight a week</span>
           </Fact>
         )}
@@ -153,7 +170,6 @@ export function WeightGoalCard({
 
       {verdict && <p className="hint goal-note">{verdict.note}</p>}
 
-      {/* The one thing the goal hands to a strategy. */}
       {intended !== null && intended !== 0 && (
         <div className="card-section">
           <h3>What this asks of a plan</h3>
@@ -162,8 +178,8 @@ export function WeightGoalCard({
             maintenance.
           </p>
           <p className="hint">
-            A starting estimate, from roughly 3,500 cal per pound of body mass. It over-predicts
-            as a deficit runs on, so the figure worth trusting is the one your own readings imply.
+            A starting estimate, from roughly 3,500 cal per pound of body mass. It over-predicts as
+            a deficit runs on, so the figure worth trusting is the one your own readings imply.
           </p>
         </div>
       )}
@@ -192,20 +208,11 @@ export function WeightGoalCard({
           )}
         </dl>
         <p className="hint goal-note">
-          The rate is the part of a goal you can check every week. A target tells you nothing until
+          The pace is the part of a goal you can check every week. A target tells you nothing until
           you arrive.
         </p>
       </div>
-    </div>
-  )
-}
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="profile-fact">
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
+    </section>
   )
 }
 
@@ -219,31 +226,29 @@ interface FormProps {
   onClear?: () => void
 }
 
-function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear }: FormProps) {
-  const [direction, setDirection] = useState<GoalDirection>(goal?.direction ?? 'lose')
-  const [target, setTarget] = useState(
-    goal?.targetKg !== null && goal?.targetKg !== undefined
-      ? String(Number(toDisplay(goal.targetKg, units).toFixed(1)))
-      : '',
-  )
-  const [rate, setRate] = useState(
-    goal?.rateKgPerWeek !== null && goal?.rateKgPerWeek !== undefined
-      ? String(Number(toDisplay(goal.rateKgPerWeek, units).toFixed(2)))
-      : '',
-  )
-  const [byDate, setByDate] = useState(goal?.byDate ?? '')
-  const [pin, setPin] = useState<'rate' | 'date'>(goal?.byDate ? 'date' : 'rate')
+type PaceChoice = Pace | 'date'
 
+function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear }: FormProps) {
+  const suggestion = recommendedGoal(heightCm, currentKg)
   const band = heightCm ? healthyWeightRange(heightCm) : null
+
+  const [direction, setDirection] = useState<GoalDirection>(
+    goal?.direction ?? suggestion?.direction ?? 'lose',
+  )
+  const [target, setTarget] = useState(() => {
+    const kg = goal?.targetKg ?? suggestion?.targetKg ?? null
+    return kg === null ? '' : String(Number(toDisplay(kg, units).toFixed(1)))
+  })
+  const [choice, setChoice] = useState<PaceChoice>(goal?.byDate ? 'date' : (goal?.pace ?? SUGGESTED_PACE))
+  const [byDate, setByDate] = useState(goal?.byDate ?? '')
 
   const submit = () => {
     const targetKg = target.trim() ? fromDisplay(Number(target), units) : null
-    const rateKg = rate.trim() ? Math.abs(fromDisplay(Number(rate), units)) : null
     onSave({
       direction,
       targetKg: Number.isFinite(targetKg as number) ? targetKg : null,
-      rateKgPerWeek: direction === 'maintain' || pin === 'date' ? null : rateKg,
-      byDate: direction === 'maintain' || pin === 'rate' ? null : byDate || null,
+      pace: direction === 'maintain' || choice === 'date' ? null : choice,
+      byDate: direction === 'maintain' || choice !== 'date' ? null : byDate || null,
       toleranceKg: goal?.toleranceKg ?? fromDisplay(2, units),
       startKg: goal?.startKg ?? currentKg,
       startedAt: goal?.startedAt ?? new Date().toISOString(),
@@ -251,15 +256,14 @@ function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear 
   }
 
   return (
-    <div className="card">
+    <section className="card">
       <div className="card-head">
         <h2>{goal ? 'Edit weight goal' : 'Weight goal'}</h2>
       </div>
 
       {!goal && (
         <p className="card-sub">
-          A goal is a destination and a speed. Pin two of destination, speed and date, and the
-          third follows.
+          A goal is a destination and a speed. Both start from a suggestion; neither is binding.
         </p>
       )}
 
@@ -284,6 +288,9 @@ function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear 
               </button>
             ))}
           </div>
+          {suggestion && suggestion.direction === direction && (
+            <span className="hint">Suggested from where your height puts a healthy BMI.</span>
+          )}
         </div>
 
         <label className="field">
@@ -295,66 +302,65 @@ function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear 
             step="0.1"
             value={target}
             onChange={(e) => setTarget(e.target.value)}
-            placeholder={currentKg ? String(Number(toDisplay(currentKg, units).toFixed(1))) : ''}
           />
           {band && (
             <span className="hint">
               A healthy BMI at your height is {formatWeight(band[0], units)} to{' '}
-              {formatWeight(band[1], units)}. A suggestion to start from, not a number to adopt —
-              BMI cannot tell muscle from fat.
+              {formatWeight(band[1], units)}
+              {suggestion && suggestion.direction !== 'maintain' && (
+                <> — the suggestion is its near edge, the first target that reaches the range</>
+              )}
+              . BMI cannot tell muscle from fat, so the number is yours to set.
             </span>
           )}
         </label>
 
         {direction !== 'maintain' && (
-          <>
-            <div className="field">
-              <span className="label">Pin</span>
-              <div className="chips">
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={pin === 'rate'}
-                  onClick={() => setPin('rate')}
-                >
-                  A rate
-                </button>
-                <button
-                  type="button"
-                  className="chip"
-                  aria-pressed={pin === 'date'}
-                  onClick={() => setPin('date')}
-                >
-                  A date
-                </button>
-              </div>
+          <div className="field">
+            <span className="label">Pace</span>
+            <div className="chips chips-wrap">
+              {PACES.map((pace) => {
+                const rate = currentKg ? paceRate(pace, direction, currentKg) : null
+                return (
+                  <button
+                    key={pace}
+                    type="button"
+                    className="chip"
+                    aria-pressed={choice === pace}
+                    onClick={() => setChoice(pace)}
+                  >
+                    {PACE_LABELS[pace]}
+                    {rate !== null && (
+                      <span className="chip-aside">
+                        {Math.abs(toDisplay(rate, units)).toFixed(2)} {rateUnit(units)}
+                      </span>
+                    )}
+                    {pace === SUGGESTED_PACE && <span className="chip-aside">suggested</span>}
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={choice === 'date'}
+                onClick={() => setChoice('date')}
+              >
+                By a date
+              </button>
             </div>
+            <span className="hint">
+              Each pace is a share of bodyweight a week, so it eases as you approach the target
+              rather than asking more of a lighter body.
+            </span>
+          </div>
+        )}
 
-            {pin === 'rate' ? (
-              <label className="field">
-                <span className="label">Rate ({rateUnit(units)})</span>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={rate}
-                  onChange={(e) => setRate(e.target.value)}
-                  placeholder={units === 'imperial' ? '1' : '0.5'}
-                />
-                <span className="hint">The date you arrive is worked out from this.</span>
-              </label>
-            ) : (
-              <label className="field">
-                <span className="label">Arrive by</span>
-                <input
-                  type="date"
-                  value={byDate}
-                  onChange={(e) => setByDate(e.target.value)}
-                />
-                <span className="hint">The rate you need is worked out from this.</span>
-              </label>
-            )}
-          </>
+        {direction !== 'maintain' && choice === 'date' && (
+          <label className="field">
+            <span className="label">Arrive by</span>
+            <input type="date" value={byDate} onChange={(e) => setByDate(e.target.value)} />
+            <span className="hint">The pace you need is worked out from this.</span>
+          </label>
         )}
 
         <div className="inline form-actions">
@@ -373,6 +379,6 @@ function GoalForm({ goal, currentKg, heightCm, units, onSave, onCancel, onClear 
           )}
         </div>
       </form>
-    </div>
+    </section>
   )
 }

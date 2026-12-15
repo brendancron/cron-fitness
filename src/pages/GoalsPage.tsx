@@ -13,9 +13,17 @@ import {
   type GoalKind,
 } from '../lib/macros'
 import { anchorFrom, applyNumbers, GOAL_TEMPLATES, matchingTemplate } from '../lib/goalTemplates'
-import { formatHeight, formatWeight, fromFeetInches, latestEntry, toFeetInches } from '../lib/weight'
+import {
+  formatHeight,
+  formatWeight,
+  fromFeetInches,
+  latestEntry,
+  toFeetInches,
+  withTrend,
+} from '../lib/weight'
 import { ageFrom } from '../lib/profiles'
 import { EnergySplitBar, MacroTile } from '../components/viz'
+import { WeightGoalCard } from '../components/WeightGoalCard'
 import { listSentence, percent } from '../lib/format'
 import {
   ACTIVITY,
@@ -226,6 +234,21 @@ export function GoalsPage() {
           </p>
         </div>
       </div>
+
+      {/*
+        The goal comes before the bounds because it is upstream of them: the
+        bounds are how you get there, and a figure derived from the goal is
+        what will eventually set them.
+      */}
+      <WeightGoalCard
+        goal={profile.weightGoal}
+        currentKg={loggedWeight?.kg ?? null}
+        heightCm={profile.body.heightCm}
+        units={profile.units}
+        points={withTrend(profile.weights)}
+        onSave={(goal) => dispatch({ type: 'weightGoal/set', goal })}
+        onClear={() => dispatch({ type: 'weightGoal/clear' })}
+      />
 
       <div className="tiles">
         {MACRO_KEYS.map((macro) => (
