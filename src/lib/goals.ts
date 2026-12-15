@@ -40,10 +40,39 @@ export const PACE_PERCENT: Record<Exclude<GoalDirection, 'maintain'>, Record<Pac
 export const PACES: Pace[] = ['mild', 'medium', 'aggressive']
 export const SUGGESTED_PACE: Pace = 'medium'
 
-export const PACE_NOTES: Record<Pace, string> = {
-  mild: 'Slow, and the easiest to keep to.',
-  medium: 'The usual suggestion, and the one most plans assume.',
-  aggressive: 'Demanding to hold, and harder on lean mass.',
+export type Pushing = Exclude<GoalDirection, 'maintain'>
+
+/**
+ * The paces are named per direction, because what gets worse as you push is
+ * not the same thing going each way.
+ *
+ * Losing faster is harder: more hunger to sit with, and more lean mass going
+ * with the fat. Gaining faster is easier — eating more usually is — and what
+ * degrades instead is what the gain is made of. Calling a fast gain
+ * "aggressive" borrows the language of effort for a cost that is really about
+ * composition.
+ */
+export const PACE_LABELS: Record<Pushing, Record<Pace, string>> = {
+  lose: { mild: 'Mild', medium: 'Medium', aggressive: 'Aggressive' },
+  gain: { mild: 'Lean', medium: 'Steady', aggressive: 'Fast' },
+}
+
+export const PACE_NOTES: Record<Pushing, Record<Pace, string>> = {
+  lose: {
+    mild: 'Slow, and the easiest to keep to.',
+    medium: 'The usual suggestion, and the one most plans assume.',
+    aggressive: 'Demanding to hold, and harder on lean mass.',
+  },
+  gain: {
+    mild: 'Slowest, and the least of it arrives as fat.',
+    medium: 'The usual suggestion for putting on size.',
+    aggressive: 'Quick, but a larger share of it will be fat.',
+  },
+}
+
+const BEYOND_NOTES: Record<Pushing, string> = {
+  lose: 'Faster than any of the usual paces. Worth discussing with a clinician.',
+  gain: 'Faster than muscle can be built, so most of the excess will be fat.',
 }
 
 /** What a pace works out to, in kilos a week, for a body of this weight. */
@@ -188,14 +217,8 @@ export function paceVerdict(
   const thresholds = PACE_PERCENT[direction]
 
   const band = PACES.find((pace) => percentPerWeek <= thresholds[pace] + 1e-9)
-  if (!band) {
-    return {
-      band: 'beyond',
-      percentPerWeek,
-      note: 'Faster than any of the usual paces. Worth discussing with a clinician.',
-    }
-  }
-  return { band, percentPerWeek, note: PACE_NOTES[band] }
+  if (!band) return { band: 'beyond', percentPerWeek, note: BEYOND_NOTES[direction] }
+  return { band, percentPerWeek, note: PACE_NOTES[direction][band] }
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   healthyWeightRange,
   observedRate,
   paceOptions,
+  PACE_LABELS,
   paceVerdict,
   recommendedGoal,
   resolveGoal,
@@ -14,17 +15,22 @@ import {
 import { formatDate, formatWeight, fromDisplay, toDisplay, weightUnit } from '../lib/weight'
 import { signed } from '../lib/format'
 
+/*
+  Holding weight is not the same as nothing happening, and the card should not
+  imply that it is. Recomposition — losing fat and adding muscle at a steady
+  scale weight — is a real intent that this metric is blind to by construction:
+  the scale reports one number, and two changes that cancel inside it look like
+  no change at all. Saying so is the honest version until a measure of
+  composition exists to carry that goal instead.
+*/
+const RECOMP_NOTE =
+  'Holding your weight does not mean nothing is changing underneath it. Training hard with enough protein can trade fat for muscle at a steady weight — the scale cannot see that happen, because it reports one number and the two changes cancel inside it. Tracking it would take a measure of composition, which this app does not have yet.'
+
 const DIRECTIONS: { id: GoalDirection; label: string }[] = [
   { id: 'lose', label: 'Lose' },
   { id: 'maintain', label: 'Maintain' },
   { id: 'gain', label: 'Gain' },
 ]
-
-const PACE_LABELS: Record<Pace, string> = {
-  mild: 'Mild',
-  medium: 'Medium',
-  aggressive: 'Aggressive',
-}
 
 /** How the trend is read back, in days. Long enough to outlast water weight. */
 const OBSERVED_WINDOW = 28
@@ -132,7 +138,7 @@ export function WeightGoalCard({
             <strong>
               {goal.targetKg !== null ? formatWeight(goal.targetKg, units) : 'no target'}
             </strong>
-            {goal.pace && <> at a {PACE_LABELS[goal.pace].toLowerCase()} pace</>}
+            {goal.pace && <> at a {PACE_LABELS[goal.direction][goal.pace].toLowerCase()} pace</>}
             {intended !== null && intended !== 0 && (
               <>, {Math.abs(toDisplay(intended, units)).toFixed(2)} {rateUnit(units)}</>
             )}
@@ -150,6 +156,7 @@ export function WeightGoalCard({
       {resolution.status === 'achieved' && (
         <p className="hint">Target reached. Switch to maintaining to hold it, or set a new one.</p>
       )}
+      {goal.direction === 'maintain' && <p className="hint">{RECOMP_NOTE}</p>}
 
       <dl className="profile-facts">
         {resolution.remainingKg !== null && resolution.status !== 'achieved' && (
@@ -164,7 +171,9 @@ export function WeightGoalCard({
         {verdict && (
           <Fact label="Pace">
             <span className="goal-band">
-              {verdict.band === 'beyond' ? 'Beyond aggressive' : PACE_LABELS[verdict.band]}
+              {verdict.band === 'beyond' || goal.direction === 'maintain'
+                ? 'Beyond the usual'
+                : PACE_LABELS[goal.direction][verdict.band]}
             </span>{' '}
             <span className="hint">{verdict.percentPerWeek.toFixed(2)}% of bodyweight a week</span>
           </Fact>
@@ -340,6 +349,8 @@ function GoalForm({
           )}
         </label>
 
+        {direction === 'maintain' && <p className="hint">{RECOMP_NOTE}</p>}
+
         {direction !== 'maintain' && (
           <div className="field">
             <span className="label">Pace</span>
@@ -354,7 +365,7 @@ function GoalForm({
                     aria-pressed={pace === option.pace}
                     onClick={() => setPace(option.pace)}
                   >
-                    <span className="pace-name">{PACE_LABELS[option.pace]}</span>
+                    <span className="pace-name">{PACE_LABELS[direction][option.pace]}</span>
                     <span className="pace-rate">
                       {Math.abs(toDisplay(option.rateKgPerWeek, units)).toFixed(2)}{' '}
                       {rateUnit(units)}

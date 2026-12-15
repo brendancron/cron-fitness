@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   dailyEnergyDelta,
+  PACE_LABELS,
+  PACE_NOTES,
+  PACES,
   paceOptions,
   healthyWeightRange,
   observedRate,
@@ -121,6 +124,35 @@ describe('resolveGoal', () => {
     expect(r.status).toBe('resolved')
     expect(r.rateKgPerWeek).toBe(0)
     expect(r.remainingKg).toBeCloseTo(-1, 5)
+  })
+})
+
+describe('pace names and notes', () => {
+  it('does not describe a fast gain in the language of a fast loss', () => {
+    // The regression this guards: one shared set of notes meant a fast gain
+    // read "harder on lean mass", which is backwards. Pushing a surplus is not
+    // hard and does not cost lean mass; what suffers is what the gain is made
+    // of.
+    expect(PACE_NOTES.lose.aggressive).toMatch(/lean mass/)
+    expect(PACE_NOTES.gain.aggressive).not.toMatch(/lean mass/)
+    expect(PACE_NOTES.gain.aggressive).toMatch(/fat/)
+  })
+
+  it('names the paces differently in each direction', () => {
+    expect(PACE_LABELS.lose.aggressive).toBe('Aggressive')
+    expect(PACE_LABELS.gain.aggressive).toBe('Fast')
+    PACES.forEach((pace) => {
+      expect(PACE_LABELS.lose[pace]).not.toBe(PACE_LABELS.gain[pace])
+    })
+  })
+
+  it('warns about the right thing past the fastest pace', () => {
+    const fastLoss = paceVerdict(-2, 80, 'lose')
+    const fastGain = paceVerdict(2, 80, 'gain')
+    expect(fastLoss?.band).toBe('beyond')
+    expect(fastGain?.band).toBe('beyond')
+    expect(fastLoss?.note).not.toBe(fastGain?.note)
+    expect(fastGain?.note).toMatch(/muscle/)
   })
 })
 
