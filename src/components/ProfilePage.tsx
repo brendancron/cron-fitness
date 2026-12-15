@@ -47,6 +47,10 @@ export function ProfilePage({ onEdit }: { onEdit: () => void }) {
   return (
     <div className="profile-page">
       <div className="profile-page-card">
+        {/*
+          Name and body are one card: the heading is the person, so a second
+          "About you" below it was labelling what the name already said.
+        */}
         <div className="card">
           <div className="profile-page-head">
             <span className={`avatar avatar-lg profile-${profile.color}`} aria-hidden="true">
@@ -63,11 +67,8 @@ export function ProfilePage({ onEdit }: { onEdit: () => void }) {
               Edit profile
             </button>
           </div>
-        </div>
 
-        <div className="card">
-          <h2>About you</h2>
-          <dl className="profile-facts">
+          <dl className="profile-facts profile-facts-joined">
             <Row label="Sex">{SEX_LABELS[profile.body.sex]}</Row>
             <Row label="Date of birth">
               {profile.body.dob ? `${formatDate(profile.body.dob)} · ${age} years old` : UNSET}
