@@ -303,6 +303,135 @@ textarea {
   align-items: start;
 }
 
+/*
+  The meal editor: pantry, the meal being built, and what it measures up to.
+
+  Three columns rather than two, because building a meal is a transfer between
+  the first and the second — putting the pantry anywhere but beside the list it
+  feeds would make a drag cross the page.
+*/
+.meal-layout {
+  display: grid;
+  gap: 1.25rem;
+  /*
+    Sized rather than shared out in equal parts, because each column has a
+    width it actually needs: the pantry a readable row, the readouts enough
+    for two tiles abreast, and the meal whatever is left — it carries a
+    seven-column table, and squeezed it clips the amount and remove controls,
+    which are the ones you reach for most.
+  */
+  grid-template-columns: minmax(0, 12.5rem) minmax(0, 1fr) minmax(0, 17.5rem);
+  align-items: start;
+}
+
+/*
+  Narrow enough and the readouts drop below, full width, leaving the pantry
+  beside the meal: of the three, that pairing is the one the page is for.
+*/
+@media (max-width: 1180px) {
+  .meal-layout {
+    grid-template-columns: minmax(0, 12.5rem) minmax(0, 1fr);
+  }
+  .meal-stats {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .meal-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*
+  A meal count to pick, with what it works out to beneath the name rather than
+  beside it. These sit in the narrowest column on the page, and figures set in
+  their own columns wrapped one word at a time there.
+*/
+.meal-option {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.meal-option:hover {
+  border-color: var(--border-strong);
+}
+
+.meal-option[aria-pressed='true'] {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
+
+/* A standing list, long enough to browse and bounded so the page still fits. */
+.pantry-list {
+  max-height: 32rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+  /* Room for the scrollbar so it never sits on top of the rows. */
+  padding-right: 0.2rem;
+}
+
+.pantry-hint {
+  margin: 0.5rem 0 0.6rem;
+}
+
+.pantry-item {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  padding: 0.45rem 0.55rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: grab;
+}
+
+.pantry-item:hover {
+  border-color: var(--border-strong);
+}
+
+.pantry-item:active {
+  cursor: grabbing;
+}
+
+.pantry-name {
+  font-weight: 600;
+}
+
+.pantry-flag {
+  margin-left: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/*
+  The meal's list, while something droppable is over it. Outlined rather than
+  filled: the rows underneath are what you are aiming at, so they stay legible.
+*/
+.drop-zone.is-over {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
 @media (max-width: 900px) {
   .split {
     grid-template-columns: minmax(0, 1fr);
@@ -1609,4 +1738,243 @@ td.row-meta {
 .card-section h3 {
   margin: 0 0 0.6rem;
   font-size: 0.95rem;
+}
+
+/* The goals layer: a statement, then what it implies. */
+.goal-statement {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 1.05rem;
+}
+
+.goal-note {
+  margin: 0.5rem 0 0;
+}
+
+/*
+  The pace band is named, never coloured: "aggressive" is information, and
+  painting it red would make the app's opinion louder than the person's.
+*/
+.goal-band {
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+/* A chip that carries a value beside its name, as the pace options do. */
+.chips-wrap {
+  flex-wrap: wrap;
+}
+
+.chip-aside {
+  margin-left: 0.4rem;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+/*
+  Pace options as rows rather than chips: each carries a rate and the date it
+  finishes on, which is how a deadline is chosen here — you pick the pace whose
+  finish date suits, instead of naming a date and being handed whatever rate it
+  demands.
+*/
+.pace-options {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.pace-option {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) auto auto auto;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.pace-option:hover {
+  border-color: var(--border-strong);
+}
+
+.pace-option[aria-pressed='true'] {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
+
+.pace-name {
+  font-weight: 600;
+}
+
+.pace-rate {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+  The share of bodyweight, beside the name: together they are the pace itself,
+  fixed whatever you weigh. Everything to their right is derived from today's
+  weight and moves with it.
+*/
+.pace-percent {
+  margin-left: 0.45rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What the pace costs a day: the intake, then the budget it is built from. */
+.pace-cals {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pace-budget {
+  color: var(--text-secondary);
+}
+
+.pace-eta {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 44rem) {
+  .pace-option {
+    grid-template-columns: 1fr auto;
+  }
+
+  .pace-cals {
+    grid-column: 1 / -1;
+  }
+
+  .pace-eta {
+    grid-column: 1 / -1;
+  }
+}
+
+/*
+  The kind chooser: the first decision, taken before any field is shown,
+  because the three kinds do not ask for the same things.
+*/
+.kind-option {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.7rem 0.8rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.kind-option:hover {
+  border-color: var(--focus);
+}
+
+.kind-blurb {
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+
+/* Inline beside a name, where the grid cell's own alignment does not apply. */
+.pace-name .kind-flag {
+  margin-left: 0.45rem;
+}
+
+.kind-flag {
+  justify-self: start;
+  margin-top: 0.15rem;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* The BMI either side of a goal: where you are, and where the target lands. */
+.goal-bmi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A macro tile you can edit in place: the bound is the display, so the
+   operator and the figure sit on one line and read as the rule they are. */
+.tile-bound .bound-edit {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+}
+
+.bound-kind {
+  appearance: none;
+  border: 1px solid var(--grid);
+  border-radius: 0.375rem;
+  background: var(--surface-2, transparent);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  padding: 0.1rem 0.3rem;
+  cursor: pointer;
+  /* Sized to its own text: a symbol stays narrow, a word is not clipped. */
+  text-align: center;
+}
+
+.bound-kind:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 1px;
+}
+
+.bound-value {
+  border: none;
+  border-bottom: 1px dashed var(--grid);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  padding: 0 0.1rem;
+  width: 4.5ch;
+}
+
+.bound-value:focus {
+  outline: none;
+  border-bottom-color: currentColor;
+}
+
+/* The spinners crowd a figure this size and the step is already set. */
+.bound-value::-webkit-outer-spin-button,
+.bound-value::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.bound-value[type='number'] {
+  -moz-appearance: textfield;
+}
+
+/* Where a generated figure came from, so the tile is not just a number. */
+.tile-note {
+  display: block;
+  margin-top: 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+.bound-sep,
+.tile-bound .unit {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
 }

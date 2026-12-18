@@ -1,10 +1,12 @@
 import {
+  ACTIVITY_LEVELS,
   atLeast,
   atMost,
   EMPTY_BODY,
   FITNESS_FOCUSES,
   NO_GOAL,
   PROFILE_COLORS,
+  type ActivityLevel,
   type AppState,
   type Body,
   type FitnessFocus,
@@ -16,6 +18,7 @@ import {
   type Profile,
   type ProfileColor,
   type WeightEntry,
+  type WeightGoal,
 } from '../types'
 import { MACRO_KEYS } from './macros'
 import { buildSeedState } from '../data/seed'
@@ -101,6 +104,11 @@ function normalizeBody(raw: unknown): Body {
     sex: b.sex === 'male' || b.sex === 'female' ? b.sex : 'unspecified',
     dob: typeof b.dob === 'string' && !Number.isNaN(Date.parse(b.dob)) ? b.dob : null,
     heightCm: heightCm ? (b.heightCm as number) : null,
+    // Predates the field, or unrecognisable: the middle of the range, which is
+    // what the page assumed back when it held this itself.
+    activity: ACTIVITY_LEVELS.includes(b.activity as ActivityLevel)
+      ? (b.activity as ActivityLevel)
+      : 'moderate',
   }
 }
 
@@ -109,6 +117,44 @@ function normalizeBody(raw: unknown): Body {
  * loads: goals that predate bounds, and the body and focuses that predate
  * profiles. Anything unrecognisable is replaced, never allowed to propagate.
  */
+/**
+ * A goal is trusted only when every field it claims has the right type, and a
+ * direction it does not recognise makes the whole goal suspect rather than
+ * something to patch up — a wrong direction inverts the plan it produces.
+ */
+function normalizeWeightGoal(raw: unknown): WeightGoal | null {
+  if (!raw || typeof raw !== 'object') return null
+  const g = raw as Record<string, unknown>
+  const num = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
+  const base = {
+    startKg: num(g.startKg),
+    startedAt:
+      typeof g.startedAt === 'string' && g.startedAt ? g.startedAt : new Date().toISOString(),
+  }
+
+  // Maintaining reads its middle from `holdKg`, falling back to the `targetKg`
+  // that older saves put it in, from before the kinds were separate shapes.
+  if (g.direction === 'maintain') {
+    return {
+      ...base,
+      direction: 'maintain',
+      holdKg: num(g.holdKg) ?? num(g.targetKg),
+      toleranceKg: num(g.toleranceKg) ?? 1,
+    }
+  }
+
+  if (g.direction !== 'lose' && g.direction !== 'gain') return null
+  return {
+    ...base,
+    direction: g.direction,
+    targetKg: num(g.targetKg),
+    // A push goal always runs at some pace; an older save without one, or with
+    // a value we no longer recognise, lands on the suggested middle.
+    pace: g.pace === 'mild' || g.pace === 'medium' || g.pace === 'aggressive' ? g.pace : 'medium',
+  }
+}
+
 function normalizeProfile(raw: unknown, index: number): Profile {
   const p = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const migrated = migrateGoals(p.goals)
@@ -129,6 +175,7 @@ function normalizeProfile(raw: unknown, index: number): Profile {
       ? (p.color as ProfileColor)
       : PROFILE_COLORS[index % PROFILE_COLORS.length],
     body: normalizeBody(p.body),
+    weightGoal: normalizeWeightGoal(p.weightGoal),
     focuses: Array.isArray(p.focuses)
       ? (p.focuses.filter((f) => FITNESS_FOCUSES.includes(f as FitnessFocus)) as FitnessFocus[])
       : [],

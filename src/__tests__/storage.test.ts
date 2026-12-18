@@ -108,8 +108,27 @@ describe('migrating a save that predates profiles', () => {
 
   it('gives the migrated profile an empty body rather than inventing one', () => {
     localStorage.setItem(KEY, JSON.stringify(legacyFlat))
-    expect(me(loadState()).body).toEqual({ sex: 'unspecified', dob: null, heightCm: null })
+    // Activity is the exception: there is no "unset" for it, and the estimator
+    // needs a factor, so a save that predates the field lands in the middle.
+    expect(me(loadState()).body).toEqual({
+      sex: 'unspecified',
+      dob: null,
+      heightCm: null,
+      activity: 'moderate',
+    })
     expect(me(loadState()).focuses).toEqual([])
+  })
+
+  it('keeps an activity level it recognises and replaces one it does not', () => {
+    const withBody = (activity: unknown) => ({
+      ...legacyFlat,
+      profiles: undefined,
+      body: { sex: 'male', dob: '1990-01-01', heightCm: 180, activity },
+    })
+    localStorage.setItem(KEY, JSON.stringify(withBody('athlete')))
+    expect(me(loadState()).body.activity).toBe('athlete')
+    localStorage.setItem(KEY, JSON.stringify(withBody('extremely')))
+    expect(me(loadState()).body.activity).toBe('moderate')
   })
 })
 

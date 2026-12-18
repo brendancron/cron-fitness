@@ -41,3 +41,15 @@ export function listSentence(items: string[]): string {
 export function id(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-4)}`
 }
+
+/**
+ * An exact share, as a percentage.
+ *
+ * For a figure that defines something rather than estimating it. A fixed two
+ * places turned the gentlest gain's 0.125% into "0.13%", which is a different
+ * number — so this keeps what is there and drops only trailing zeros: 0.125%,
+ * 0.25%, 1%.
+ */
+export function sharePercent(value: number): string {
+  return `${Number(value.toFixed(3))}%`
+}

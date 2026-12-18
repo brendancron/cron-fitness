@@ -9,6 +9,8 @@ import { WeightPage } from '../pages/WeightPage'
 import App from '../App'
 import { ProfilePage } from '../components/ProfilePage'
 import { WeightCard } from '../components/WeightCard'
+import { WeightGoalCard } from '../components/WeightGoalCard'
+import { withTrend } from '../lib/weight'
 import { buildDemoState, demoWeights } from './fixtures'
 
 const KEY = 'macro-planner:v1'
@@ -104,6 +106,146 @@ describe('pages render without throwing', () => {
     expect(html).not.toContain('Log a weigh-in')
   })
 
+  it('offers to set a weight goal when there is none', () => {
+    const html = renderToString(
+      <WeightGoalCard
+        goal={null}
+        currentKg={86}
+        heightCm={180}
+        units="metric"
+        points={withTrend(demoWeights())}
+        maintenanceCalories={2400}
+        onSave={() => {}}
+        onClear={() => {}}
+      />,
+    )
+    expect(html).toContain('Weight goal')
+    // The kind comes first, described by what each is made of, because losing
+    // and maintaining do not ask for the same things.
+    expect(html).toContain('Lose weight')
+    expect(html).toContain('Maintain weight')
+    expect(html).toContain('Gain weight')
+    expect(html).toContain('A band to stay inside')
+  })
+
+  it('will not turn a destination into a calorie figure with no weigh-in', () => {
+    // The centre of the layer: a pace is a share of bodyweight, so with no
+    // reading there is no rate, and the card says so instead of inventing one.
+    const html = renderToString(
+      <WeightGoalCard
+        goal={{
+          direction: 'lose',
+          targetKg: 80,
+          pace: 'medium',
+          startKg: 86,
+          startedAt: '2026-12-01T00:00:00.000Z',
+        }}
+        currentKg={null}
+        heightCm={180}
+        units="metric"
+        points={[]}
+        maintenanceCalories={2400}
+        onSave={() => {}}
+        onClear={() => {}}
+      />
+    )
+    expect(html).toContain('a weigh-in is needed')
+    expect(html).not.toContain('asks of a plan')
+  })
+
+  it('reports a maintain goal as a band it is in or out of', () => {
+    const hold = {
+      direction: 'maintain' as const,
+      holdKg: 80,
+      toleranceKg: 1,
+      startKg: 80,
+      startedAt: '2026-12-01T00:00:00.000Z',
+    }
+    const inside = renderToString(
+      <WeightGoalCard
+        goal={hold}
+        currentKg={80.5}
+        heightCm={180}
+        units="metric"
+        points={withTrend(demoWeights())}
+        maintenanceCalories={2400}
+        onSave={() => {}}
+        onClear={() => {}}
+      />
+    )
+    expect(inside).toContain('Inside the band')
+    // A band has nowhere to arrive, so it asks nothing of a calorie plan.
+    expect(inside).not.toContain('asks of a plan')
+
+    const out = renderToString(
+      <WeightGoalCard
+        goal={hold}
+        currentKg={82}
+        heightCm={180}
+        units="metric"
+        points={withTrend(demoWeights())}
+        maintenanceCalories={2400}
+        onSave={() => {}}
+        onClear={() => {}}
+      />
+    )
+    expect(out).toContain('above the band')
+  })
+
+  it('shows what a paced goal asks of a plan', () => {
+    const html = renderToString(
+      <WeightGoalCard
+        goal={{
+          direction: 'lose',
+          targetKg: 80,
+          pace: 'medium',
+          startKg: 86,
+          startedAt: '2026-12-01T00:00:00.000Z',
+        }}
+        currentKg={86}
+        heightCm={180}
+        units="metric"
+        points={withTrend(demoWeights())}
+        maintenanceCalories={2400}
+        onSave={() => {}}
+        onClear={() => {}}
+      />,
+    )
+    expect(html).toContain('asks of a plan')
+    // Medium loss at 86 kg is 0.43 a week: 473 under a maintenance of 2,400.
+    expect(html).toContain('473')
+    expect(html).toContain('1,927')
+    expect(html).toContain('Intended against observed')
+  })
+
+  it('will not state a daily intake without the body details behind it', () => {
+    // Maintenance is an estimate from age, height and weight. With any of them
+    // missing the card shows the budget alone rather than a precise-looking
+    // number resting on a default age.
+    const html = renderToString(
+      <WeightGoalCard
+        goal={{
+          direction: 'lose',
+          targetKg: 80,
+          pace: 'medium',
+          startKg: 86,
+          startedAt: '2026-12-01T00:00:00.000Z',
+        }}
+        currentKg={86}
+        heightCm={180}
+        units="metric"
+        points={withTrend(demoWeights())}
+        maintenanceCalories={null}
+        onSave={() => {}}
+        onClear={() => {}}
+      />
+    )
+    expect(html).toContain('-473')
+    expect(html).toContain('against maintenance')
+    // No absolute intake, because there is no honest maintenance to add it to.
+    expect(html).not.toContain('1,927')
+  })
+
   it('opens on profile setup when nobody exists yet', () => {
     localStorage.clear()
     const html = renderToString(<App />)
@@ -113,13 +255,63 @@ describe('pages render without throwing', () => {
     expect(html).not.toContain('Goals first, food second')
   })
 
-  it('renders the goals page with the current targets', () => {
+  it('holds the macros back until there is a weight goal to derive them from', () => {
+    // The order is the feature: macros are what a weight goal is for, so the
+    // page does not offer a calorie ceiling to type before there is a goal
+    // that implies one.
     const html = render(<GoalsPage />)
     expect(html).toContain('Macro goals')
-    expect(html).toContain('Daily bounds')
-    expect(html).toContain('at most 2,400 cal')
-    expect(html).toContain('at least 180 g')
-    expect(html).toContain('Starting points')
+    expect(html).toContain('Weight goal')
+    expect(html).toContain('Your macros come next')
+    expect(html).not.toContain('Daily bounds')
+    expect(html).not.toContain('Starting points')
+  })
+
+  it('renders the goals page with the current targets once a goal is set', () => {
+    const state = buildDemoState()
+    // Maintenance is only stated when the body behind it is real, so the join
+    // between goal and calories needs a body to appear at all.
+    state.profiles[0].body = { sex: 'male', dob: '1992-04-18', heightCm: 180, activity: 'moderate' }
+    state.profiles[0].weightGoal = {
+      direction: 'lose',
+      targetKg: 80,
+      pace: 'medium',
+      startKg: 86,
+      startedAt: '2026-12-01T00:00:00.000Z',
+    }
+    localStorage.setItem(KEY, JSON.stringify(state))
+
+    const html = render(<GoalsPage />)
+    expect(html).toContain('Your macro breakdown')
+    // The tiles are the editor now; there is no separate bounds table.
+    expect(html).not.toContain('Daily bounds')
+    // The figures are editable inputs now, not read-only tile captions.
+    expect(html).toContain('value="2400"')
+    expect(html).toContain('value="180"')
+    expect(html).toContain('Maximum Calories in cal')
+    expect(html).toContain('Minimum Protein in g')
+    // The page is the goal and the bounds it generates, nothing beside them.
+    expect(html).not.toContain('Starting points')
+    expect(html).not.toContain('Energy from your bounds')
+    // Protein density is stated in the profile's own unit of weight.
+    expect(html).toContain('g per lb of your')
+    expect(html).not.toContain('g per kg')
+    // The bounds are generated by the goal, so the page states where they came
+    // from and offers a way back to them rather than negotiating with them.
+    expect(html).toContain('Generated from the weight goal above')
+    expect(html).toContain('Rebuild from my weight goal')
+    // No second, competing prescription, and no figure asking to be reconciled.
+    expect(html).not.toContain('Work out a target')
+    expect(html).not.toContain('Objective')
+    expect(html).not.toContain('What your goal asks for')
+    expect(html).not.toContain('Use the goal')
+    // A hand-set calorie bound answers for itself, in weight on the scale.
+    expect(html).toContain('a day you would')
+    expect(html).toContain('a week')
+    // Each generated figure accounts for itself on its own tile. The seeded
+    // bounds differ from what this goal asks, so both notes name the gap.
+    expect(html).toContain('on a maintenance of')
+    expect(html).toContain('Your goal asks')
   })
 
   it('renders the ingredients page with the starter pantry', () => {
@@ -132,6 +324,19 @@ describe('pages render without throwing', () => {
     const html = render(<MealsPage />)
     expect(html).toContain('Protein oats')
     expect(html).toContain('Build the meal')
+  })
+
+  it('renders the per-meal target beside the meal being built', () => {
+    const html = render(<MealsPage />)
+    expect(html).toContain('Against one meal')
+    // The counts offered, with the one the protein floor recommends flagged.
+    expect(html).toContain('3 meals')
+    expect(html).toContain('5 meals')
+    expect(html).toContain('suggested')
+    // The reasoning, not just the figure: the band it was measured against.
+    expect(html).toContain('g/kg a meal')
+    // The demo profile has weigh-ins, so the dose is scaled rather than generic.
+    expect(html).not.toContain('No weigh-in yet')
   })
 
   it('renders the plan page with totals, meters and the fit panel', () => {
