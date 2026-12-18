@@ -326,6 +326,19 @@ describe('pages render without throwing', () => {
     expect(html).toContain('Build the meal')
   })
 
+  it('renders the per-meal target beside the meal being built', () => {
+    const html = render(<MealsPage />)
+    expect(html).toContain('Against one meal')
+    // The counts offered, with the one the protein floor recommends flagged.
+    expect(html).toContain('3 meals')
+    expect(html).toContain('5 meals')
+    expect(html).toContain('suggested')
+    // The reasoning, not just the figure: the band it was measured against.
+    expect(html).toContain('g/kg a meal')
+    // The demo profile has weigh-ins, so the dose is scaled rather than generic.
+    expect(html).not.toContain('No weigh-in yet')
+  })
+
   it('renders the plan page with totals, meters and the fit panel', () => {
     const html = render(<PlanPage />)
     expect(html).toContain('Training day')

@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useProfile, useStore } from '../state/useStore'
-import type { Ingredient, Meal } from '../types'
+import type { Meal } from '../types'
 import {
   describeGoal,
   goalScale,
@@ -11,86 +11,46 @@ import {
   macrosForQuantity,
 } from '../lib/macros'
 import { EnergySplitBar, MacroTile } from '../components/viz'
+import { MealTargetCard } from '../components/MealTargetCard'
+import { PantryRail } from '../components/PantryRail'
+import { defaultQuantity, INGREDIENT_MIME } from '../lib/pantry'
+import { latestEntry } from '../lib/weight'
 import { percent, trim } from '../lib/format'
-
-function AddIngredient({ meal }: { meal: Meal }) {
-  const { state, dispatch } = useStore()
-  const [query, setQuery] = useState('')
-
-  const matches = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    if (!needle) return []
-    return state.ingredients
-      .filter((i) => i.name.toLowerCase().includes(needle))
-      .slice(0, 6)
-  }, [state.ingredients, query])
-
-  /** A sensible opening portion: one listed serving of whatever it is. */
-  function defaultQuantity(ingredient: Ingredient): number {
-    if (ingredient.servingUnit === 'g' || ingredient.servingUnit === 'ml') return ingredient.servingSize || 100
-    return ingredient.servingSize || 1
-  }
-
-  function add(ingredient: Ingredient) {
-    dispatch({
-      type: 'meal/addItem',
-      mealId: meal.id,
-      ingredientId: ingredient.id,
-      quantity: defaultQuantity(ingredient),
-    })
-    setQuery('')
-  }
-
-  return (
-    <div>
-      <div className="field">
-        <label htmlFor="meal-add">Add an ingredient</label>
-        <input
-          id="meal-add"
-          type="search"
-          placeholder="Start typing — chicken, oats, olive oil…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
-      {query.trim() && (
-        <div className="stack" style={{ marginTop: '0.6rem' }}>
-          {matches.map((ingredient) => {
-            const per = macrosForQuantity(ingredient, defaultQuantity(ingredient))
-            return (
-              <button
-                key={ingredient.id}
-                type="button"
-                className="row-card"
-                style={{ cursor: 'pointer', textAlign: 'left' }}
-                onClick={() => add(ingredient)}
-              >
-                <span className="row-main">
-                  <span className="row-title">{ingredient.name}</span>
-                  <span className="row-meta">
-                    {trim(defaultQuantity(ingredient))} {ingredient.servingUnit} · {Math.round(per.calories)} cal ·{' '}
-                    {trim(per.protein)}P / {trim(per.carbs)}C / {trim(per.fat)}F
-                  </span>
-                </span>
-                <span className="btn btn-sm">Add</span>
-              </button>
-            )
-          })}
-          {matches.length === 0 && <p className="empty">No pantry match. Add it on the Ingredients page first.</p>}
-        </div>
-      )}
-    </div>
-  )
-}
 
 function MealEditor({ meal }: { meal: Meal }) {
   const { dispatch, ingredientsById } = useStore()
   const profile = useProfile()
   const totals = macrosForMeal(meal, ingredientsById)
   const goals = profile.goals
+  // Tracked so the drop zone can show it will accept what is over it. Dragging
+  // across a child element fires dragleave on the parent, so this counts
+  // enters and leaves rather than toggling a boolean that would flicker.
+  const [dragDepth, setDragDepth] = useState(0)
+
+  /** True only for a drag carrying one of our pantry items. */
+  function carriesIngredient(e: React.DragEvent): boolean {
+    return e.dataTransfer.types.includes(INGREDIENT_MIME)
+  }
+
+  function onDrop(e: React.DragEvent) {
+    setDragDepth(0)
+    const ingredientId = e.dataTransfer.getData(INGREDIENT_MIME)
+    if (!ingredientId) return
+    e.preventDefault()
+    const ingredient = ingredientsById.get(ingredientId)
+    if (!ingredient) return
+    dispatch({
+      type: 'meal/addItem',
+      mealId: meal.id,
+      ingredientId,
+      quantity: defaultQuantity(ingredient),
+    })
+  }
 
   return (
-    <div className="split">
+    <div className="meal-layout">
+      <PantryRail meal={meal} />
+
       <section className="stack" style={{ gap: '1.25rem' }}>
         <div className="card">
           <div className="card-head">
@@ -133,13 +93,23 @@ function MealEditor({ meal }: { meal: Meal }) {
               onChange={(e) => dispatch({ type: 'meal/update', meal: { ...meal, notes: e.target.value } })}
             />
           </div>
-
-          <div style={{ marginTop: '1rem' }}>
-            <AddIngredient meal={meal} />
-          </div>
         </div>
 
-        <div className="table-wrap">
+        <div
+          className={`table-wrap drop-zone${dragDepth > 0 ? ' is-over' : ''}`}
+          onDragEnter={(e) => {
+            if (carriesIngredient(e)) setDragDepth((d) => d + 1)
+          }}
+          onDragOver={(e) => {
+            // Preventing the default is what marks this a valid drop target.
+            if (carriesIngredient(e)) {
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'copy'
+            }
+          }}
+          onDragLeave={() => setDragDepth((d) => Math.max(0, d - 1))}
+          onDrop={onDrop}
+        >
           <table>
             <caption className="sr-only">Ingredients in {meal.name} with macros for the quantity used</caption>
             <thead>
@@ -213,7 +183,7 @@ function MealEditor({ meal }: { meal: Meal }) {
               {meal.items.length === 0 && (
                 <tr>
                   <td colSpan={7} style={{ color: 'var(--text-secondary)' }}>
-                    Nothing in this meal yet — search the pantry above.
+                    Nothing in this meal yet — drag an ingredient here from the pantry, or click one.
                   </td>
                 </tr>
               )}
@@ -234,13 +204,15 @@ function MealEditor({ meal }: { meal: Meal }) {
         </div>
       </section>
 
-      <section className="stack" style={{ gap: '1.25rem' }}>
+      <section className="stack meal-stats" style={{ gap: '1.25rem' }}>
         <div className="tiles" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(8rem, 1fr))' }}>
           <MacroTile macro="calories" value={totals.calories} />
           <MacroTile macro="protein" value={totals.protein} />
           <MacroTile macro="carbs" value={totals.carbs} />
           <MacroTile macro="fat" value={totals.fat} />
         </div>
+
+        <MealTargetCard totals={totals} goals={goals} bodyKg={latestEntry(profile.weights)?.kg ?? null} />
 
         <div className="card">
           <div className="card-head">

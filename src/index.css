@@ -303,6 +303,135 @@ textarea {
   align-items: start;
 }
 
+/*
+  The meal editor: pantry, the meal being built, and what it measures up to.
+
+  Three columns rather than two, because building a meal is a transfer between
+  the first and the second — putting the pantry anywhere but beside the list it
+  feeds would make a drag cross the page.
+*/
+.meal-layout {
+  display: grid;
+  gap: 1.25rem;
+  /*
+    Sized rather than shared out in equal parts, because each column has a
+    width it actually needs: the pantry a readable row, the readouts enough
+    for two tiles abreast, and the meal whatever is left — it carries a
+    seven-column table, and squeezed it clips the amount and remove controls,
+    which are the ones you reach for most.
+  */
+  grid-template-columns: minmax(0, 12.5rem) minmax(0, 1fr) minmax(0, 17.5rem);
+  align-items: start;
+}
+
+/*
+  Narrow enough and the readouts drop below, full width, leaving the pantry
+  beside the meal: of the three, that pairing is the one the page is for.
+*/
+@media (max-width: 1180px) {
+  .meal-layout {
+    grid-template-columns: minmax(0, 12.5rem) minmax(0, 1fr);
+  }
+  .meal-stats {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .meal-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*
+  A meal count to pick, with what it works out to beneath the name rather than
+  beside it. These sit in the narrowest column on the page, and figures set in
+  their own columns wrapped one word at a time there.
+*/
+.meal-option {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.meal-option:hover {
+  border-color: var(--border-strong);
+}
+
+.meal-option[aria-pressed='true'] {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
+
+/* A standing list, long enough to browse and bounded so the page still fits. */
+.pantry-list {
+  max-height: 32rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+  /* Room for the scrollbar so it never sits on top of the rows. */
+  padding-right: 0.2rem;
+}
+
+.pantry-hint {
+  margin: 0.5rem 0 0.6rem;
+}
+
+.pantry-item {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  padding: 0.45rem 0.55rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: grab;
+}
+
+.pantry-item:hover {
+  border-color: var(--border-strong);
+}
+
+.pantry-item:active {
+  cursor: grabbing;
+}
+
+.pantry-name {
+  font-weight: 600;
+}
+
+.pantry-flag {
+  margin-left: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/*
+  The meal's list, while something droppable is over it. Outlined rather than
+  filled: the rows underneath are what you are aiming at, so they stay legible.
+*/
+.drop-zone.is-over {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
 @media (max-width: 900px) {
   .split {
     grid-template-columns: minmax(0, 1fr);
@@ -1751,6 +1880,11 @@ td.row-meta {
 .kind-blurb {
   color: var(--text-secondary);
   font-size: 0.86rem;
+}
+
+/* Inline beside a name, where the grid cell's own alignment does not apply. */
+.pace-name .kind-flag {
+  margin-left: 0.45rem;
 }
 
 .kind-flag {
